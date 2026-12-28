@@ -46,7 +46,7 @@ function AreaChart({
     length: 5
   }).map((_, i) => {
     const yy = padT + innerH / 4 * i;
-    const v = max - max / 4 * i;
+    const v = max - (max - min) / 4 * i;
     return /*#__PURE__*/React.createElement("g", {
       key: i
     }, /*#__PURE__*/React.createElement("line", {
@@ -72,14 +72,22 @@ function AreaChart({
     fontSize: "9.5",
     fill: "var(--muted)",
     fontFamily: "var(--font-mono)"
-  }, d.x)), lines.map((s, si) => {
+  }, d.x)), min < 0 && /*#__PURE__*/React.createElement("line", {
+    x1: padL,
+    y1: y(0),
+    x2: width - padR,
+    y2: y(0),
+    stroke: "var(--down)",
+    strokeWidth: "1",
+    strokeDasharray: "4 3"
+  }), lines.map((s, si) => {
     const pts = data.map((d, i) => d[s.key] != null ? [padL + i * stepX, y(d[s.key])] : null).filter(Boolean);
     if (pts.length === 0) return null;
     const dStr = "M" + pts.map(p => p.join(",")).join("L");
     return /*#__PURE__*/React.createElement("g", {
       key: si
     }, s.fill != null && /*#__PURE__*/React.createElement("path", {
-      d: dStr + `L${pts[pts.length - 1][0]},${padT + innerH} L${pts[0][0]},${padT + innerH} Z`,
+      d: dStr + `L${pts[pts.length - 1][0]},${y(0)} L${pts[0][0]},${y(0)} Z`,
       fill: s.color,
       opacity: s.fill
     }), /*#__PURE__*/React.createElement("path", {

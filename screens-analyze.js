@@ -517,6 +517,9 @@ function ForecastScreen() {
   };
 
   // Compute future cash trajectory using actual obligations + expected income
+  const fcToday = dateISO(new Date());
+  const paydays = Money.periodsFor(state, fcToday, Money.addDays(fcToday, 60)).filter(p => !p.received);
+  const incomeRules = state.recurring.filter(x => x.kind === "income" && x.frequency === "monthly");
   function projectScenario(usdRate) {
     const points = [];
     let cash = computed.cashOnHand;
@@ -525,8 +528,10 @@ function ForecastScreen() {
       const d = new Date(start);
       d.setDate(d.getDate() + day);
       d.setHours(0, 0, 0, 0);
-      const ds = d.toISOString().slice(0, 10);
-      // expected income on this day
+      const ds = dateISO(d);
+      // paydays from Earnings, monthly income rules, and expected income
+      for (const p of paydays) if (p.payDate === ds) cash += p.amount;
+      for (const x of incomeRules) if (x.dueDay === d.getDate()) cash += x.amount;
       for (const e of state.expectedIncome) {
         if (e.expectedDate === ds) {
           cash += e.currency === "USD" ? e.amount * usdRate : e.amount;
@@ -888,10 +893,10 @@ function ForecastScreen() {
     },
     danger: true
   })))))))), /*#__PURE__*/React.createElement(Panel, {
-    title: `Upcoming obligations · next 30 days · ${computed.upcoming.length}`
+    title: `Upcoming obligations · next 60 days · ${computed.upcoming.length}`
   }, computed.upcoming.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
     title: "Nothing upcoming",
-    body: "No active debts or recurring bills in the next 30 days.",
+    body: "No active debts or recurring bills in the next 60 days.",
     padding: 30
   }) : /*#__PURE__*/React.createElement("table", {
     style: {

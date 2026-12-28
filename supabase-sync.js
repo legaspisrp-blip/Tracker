@@ -54,31 +54,14 @@
     return await c.auth.signOut();
   }
 
-  function getStoredSession() {
-    // Read session directly from localStorage without any network call
-    try {
-      // Find the auth token key dynamically
-      const authKey = Object.keys(localStorage).find(k => k.includes("-auth-token") && k.startsWith("sb-"));
-      if (!authKey) return null;
-      const raw = localStorage.getItem(authKey);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      // Handle both old and new Supabase storage formats
-      const session = parsed?.currentSession || parsed?.session || parsed;
-      if (session && session.access_token && session.user) {
-        const exp = session.expires_at || 0;
-        if (exp > Date.now() / 1000) return session;
-      }
-    } catch(e) { console.warn("getStoredSession error:", e); }
-    return null;
-  }
-
+  // getSession() renews an expired token on its own. Reading the token out of
+  // localStorage by hand treated every hour-old session as signed out.
   async function sbGetSession() {
-    // Try localStorage first — instant, no network
-    const stored = getStoredSession();
-    if (stored) return stored;
-    // No stored session — user needs to sign in
-    return null;
+    const c = initSupabase();
+    if (!c) return null;
+    const { data, error } = await c.auth.getSession();
+    if (error) console.warn("getSession:", error.message);
+    return data?.session || null;
   }
 
   function sbOnAuthChange(cb) {
@@ -86,7 +69,9 @@
     if (!c) return () => {};
     try {
       const { data: { subscription } } = c.auth.onAuthStateChange((_event, session) => {
-        try { cb(session); } catch(e) { console.warn("auth change cb error:", e); }
+        // supabase-js holds its auth lock while this callback runs. Any query made
+        // here waits for that lock and freezes all later requests, so step out first.
+        setTimeout(() => { try { cb(session); } catch(e) { console.warn("auth change cb error:", e); } }, 0);
       });
       return () => { try { subscription?.unsubscribe(); } catch(e) {} };
     } catch(e) {
@@ -95,42 +80,44 @@
     }
   }
 
-  async function sbFetchData() {
-    const c = initSupabase();
-    if (!c) return null;
-    try {
-      const { data: { user } } = await c.auth.getUser();
-      if (!user) return null;
-      const { data, error } = await c.from("user_data")
-        .select("data, updated_at")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (error) { console.warn("sbFetchData error:", error); return null; }
-      return data;
-    } catch(e) {
-      console.warn("sbFetchData exception:", e);
-      return null;
+  // ---- user_data row. These throw on failure: "could not read" must never be
+  // mistaken for "nothing saved yet", or a blank device would overwrite the cloud.
+  const must = ({ data, error, status }) => {
+    if (error) { const e = new Error(error.message || "Request failed"); e.code = error.code; e.status = status; throw e; }
+    return data;
+  };
+  async function sbHead(uid) {
+    const d = must(await initSupabase().from("user_data").select("updated_at").eq("user_id", uid).maybeSingle());
+    return d ? d.updated_at : null;
+  }
+  async function sbFetchRow(uid) {
+    return must(await initSupabase().from("user_data").select("data, updated_at").eq("user_id", uid).maybeSingle());
+  }
+  // Writes only if the row is still the version we last saw. Returns the new
+  // updated_at, or null when another device saved first.
+  async function sbWriteRow(uid, data, seen) {
+    const t = initSupabase().from("user_data"), row = { data, updated_at: new Date().toISOString() };
+    if (seen) {
+      const d = must(await t.update(row).eq("user_id", uid).eq("updated_at", seen).select("updated_at"));
+      return d.length ? d[0].updated_at : null;
     }
+    const r = await t.insert({ user_id: uid, ...row }).select("updated_at");
+    if (r.error && r.error.code === "23505") return null;
+    return must(r)[0].updated_at;
   }
 
-  async function sbPushData(payload) {
-    const c = initSupabase();
-    if (!c) return { error: { message: "no client" } };
-    try {
-      const { data: { user } } = await c.auth.getUser();
-      if (!user) return { error: { message: "not signed in" } };
-      const { session: _s, ...toSync } = payload;
-      const { data, error } = await c.from("user_data").upsert(
-        { user_id: user.id, data: toSync, updated_at: new Date().toISOString() },
-        { onConflict: "user_id" }
-      );
-      if (error) console.warn("sbPushData error:", error);
-      return { data, error };
-    } catch(e) {
-      console.warn("sbPushData exception:", e);
-      return { error: e };
-    }
+  // ---- Files (invoices, timesheets) in the private "documents" bucket
+  const BUCKET = "documents";
+  async function sbUploadFile(uid, id, file) {
+    const safe = file.name.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-80);
+    const path = uid + "/" + id + "/" + safe;
+    must(await initSupabase().storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type || "application/octet-stream" }));
+    return path;
   }
+  async function sbFileUrl(path) {
+    return must(await initSupabase().storage.from(BUCKET).createSignedUrl(path, 300)).signedUrl;
+  }
+  async function sbRemoveFile(path) { must(await initSupabase().storage.from(BUCKET).remove([path])); }
 
   async function sbGetUserRole(email) {
     const c = initSupabase();
@@ -165,7 +152,8 @@
   Object.assign(window, {
     isSupabaseEnabled, initSupabase,
     sbSignUp, sbSignIn, sbSignInWithMagicLink, sbSignOut,
-    sbGetSession, sbOnAuthChange, sbFetchData, sbPushData,
+    sbGetSession, sbOnAuthChange, sbHead, sbFetchRow, sbWriteRow,
+    sbUploadFile, sbFileUrl, sbRemoveFile,
     sbGetUserRole, sbAddUserRole, sbRemoveUserRole, sbListUserRoles,
   });
 })();

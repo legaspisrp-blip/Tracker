@@ -11,33 +11,12 @@ Pick the one you need.
 
 ## What you have
 
-```
-ledger/
-├── index.html                 ← open this in a browser
-├── README.md                  ← technical docs
-├── SETUP.md                   ← you are here
-├── .gitignore
-│
-├── supabase-config.js         ← EDIT THIS to enable cloud sync
-├── supabase-schema.sql        ← Run this ONCE in Supabase SQL editor
-├── supabase-sync.js           ← Supabase wrapper (don't edit)
-├── cloud-bridge.js            ← Sync glue (don't edit)
-│
-├── app.js                     ← root
-├── theme.js                   ← colors & fonts
-├── store.js                   ← data layer
-├── ui.js                      ← buttons, modals
-├── charts.js                  ← chart drawing
-├── shell.js                   ← sidebar + topbar
-├── screens-overview.js
-├── screens-transactions.js
-├── screens-calendar.js
-├── screens-debt.js
-├── screens-plan.js
-├── screens-analyze.js
-├── screens-reports.js
-└── screens-settings.js
-```
+The files you may need to touch:
+
+- `supabase-config.js` — edit this to enable cloud sync
+- `supabase-schema.sql` — run ONCE, on a brand-new project only
+- `supabase-storage.sql` — run once to store invoice files; safe to repeat
+- `emailjs-config.js` — edit this to enable reminder emails
 
 All files must stay together. Don't rename anything.
 
@@ -67,6 +46,8 @@ Adds: real email/password accounts, sync across laptop/phone/tablet, secure per-
 
 ### Step 2 · Set up the database
 
+> **Already have data?** Do not run `supabase-schema.sql` again. It drops the tables and erases everything. Skip to step 6 below.
+
 1. In your Supabase dashboard, click **SQL Editor** in the left sidebar.
 2. Click **+ New query**.
 3. Open `supabase-schema.sql` from this folder, copy the entire contents, paste into the editor.
@@ -74,6 +55,8 @@ Adds: real email/password accounts, sync across laptop/phone/tablet, secure per-
 5. You should see "Success. No rows returned." That's correct.
 
 This creates the `user_data` table with Row-Level Security so each user only sees their own data.
+
+6. For invoice uploads, open another new query, paste `supabase-storage.sql` and click **Run**. It creates a private `documents` bucket and touches no existing data.
 
 ### Step 3 · Get your project credentials
 
@@ -125,9 +108,10 @@ Sign in on a different device with the same email/password → all your data app
 ## Important notes
 
 ### How sync works
-- Every change you make is debounced 0.8 seconds, then uploaded as a single JSON blob to your `user_data` row.
-- When you sign in on a new device, the app pulls your latest data and replaces local state.
-- **Conflict model:** last-write-wins. If you edit on two devices at the same time, the most recent save wins. Fine for personal use.
+- The top bar shows the real state: **Synced**, or **Not syncing** with the reason.
+- Changes upload within about a second. Other open devices pick them up when you return to them, or within 30 seconds.
+- Nothing uploads until the cloud copy has been read, so a new laptop can't overwrite your data with a blank one.
+- If two devices change different things, both changes are kept. If both change the same field, the later upload wins.
 
 ### Privacy
 - Row-Level Security means even with the anon key, users can only read/write their own row. Other users' data is invisible at the database level.
@@ -153,13 +137,13 @@ You haven't filled in `supabase-config.js`. Or you have a typo. Open browser Dev
 - If you signed up with email confirmation on, check your inbox for the confirmation email and click the link.
 
 **"My data isn't syncing"**
-- Open DevTools → Console. Look for `Supabase fetch error` or `Supabase push error`.
-- Most common cause: forgot to run `supabase-schema.sql` in step 2.
-- Second most common: anon key copied with whitespace. Re-paste cleanly.
+- Click **Not syncing** in the top bar to see why.
+- Free Supabase projects pause after about a week without use. Open the Supabase dashboard and press **Restore**.
+- Use the same email on every laptop. Each account has its own data.
 
 **Want to wipe everything**
 - Supabase dashboard → Table Editor → user_data → delete your row, OR
-- Settings → Data → Reset everything (only wipes local state)
+- Settings → Data → Reset everything (if you are signed in, this also clears the synced copy)
 
 ---
 

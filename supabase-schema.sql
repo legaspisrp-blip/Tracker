@@ -1,4 +1,5 @@
 -- ============================================================================
+-- WARNING: this ERASES all saved data. Only run it on a brand-new project.
 -- Ledger · Full schema reset — run this in Supabase SQL Editor
 -- This replaces all previous schemas with the correct auth-based version
 -- ============================================================================

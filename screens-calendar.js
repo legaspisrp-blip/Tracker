@@ -26,46 +26,35 @@ function CalendarScreen() {
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
+  const monthStart = Money.ymd(cursor.year, cursor.month, 1);
+  const monthBills = Money.billsFor(state, monthStart.slice(0, 7), Money.ymd(today.getFullYear(), today.getMonth(), today.getDate()));
+  const payPeriods = Money.periodsFor(state, monthStart, Money.addDays(monthStart, 62));
+
   // Collect events for this month: recurring + active debts + credit cycles + actual transactions logged in this month
   function eventsFor(day) {
     if (!day) return [];
     const events = [];
     for (const r of state.recurring) {
-      if (r.frequency === "monthly" && r.dueDay === day) {
+      if (r.frequency === "monthly" && r.kind === "income" && r.dueDay === day && !(r.startMonth && monthStart.slice(0, 7) < r.startMonth)) {
         const cat = state.categories.find(c => c.id === r.categoryId);
-        events.push({
-          id: "r" + r.id,
-          label: r.particular,
-          amount: r.amount,
-          kind: r.kind,
-          color: cat?.color || (r.kind === "income" ? "var(--up)" : "var(--muted)"),
-          variant: "recurring"
-        });
+        events.push({ id: "r" + r.id, label: r.particular, amount: r.amount, kind: "income", color: cat?.color || "var(--up)", variant: "recurring" });
       }
     }
-    for (const dbt of state.debts) {
-      if (dbt.status === "active" && dbt.dueDay === day) {
-        events.push({
-          id: "d" + dbt.id,
-          label: dbt.name,
-          amount: dbt.monthlyPayment,
-          kind: "expense",
-          color: "var(--down)",
-          variant: "debt"
-        });
-      }
+    // Paid bills show up below as transactions, on the day they were paid
+    for (const b of monthBills) {
+      if (b.paid || b.skipped || Number(b.dueDate.slice(8)) !== day) continue;
+      const cat = state.categories.find(c => c.id === b.categoryId);
+      events.push({
+        id: b.id, label: b.name, amount: b.amount, kind: "expense",
+        color: b.type === "debt" ? "var(--down)" : b.type === "cred" ? "var(--warn)" : cat?.color || "var(--muted)",
+        variant: b.type === "debt" ? "debt" : b.type === "cred" ? "credit" : "recurring"
+      });
     }
-    for (const c of state.creditAccounts) {
-      if (c.dueDay === day && (c.balance || 0) > 0) {
-        events.push({
-          id: "c" + c.id,
-          label: `${c.name} · close`,
-          amount: c.minPayment || 0,
-          kind: "expense",
-          color: "var(--warn)",
-          variant: "credit"
-        });
-      }
+    // Paydays and invoices / timesheets to send
+    const iso = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    for (const p of payPeriods) {
+      if (p.sendDate === iso && !p.sent) events.push({ id: "s" + p.key, label: "Send " + p.source.name, amount: p.amount, kind: "send", color: p.source.color, variant: "send" });
+      if (p.payDate === iso && !p.received) events.push({ id: "p" + p.key, label: p.source.name + " payday", amount: p.amount, kind: "income", color: p.source.color, variant: "payday" });
     }
     // Actual transactions on this day
     const dateStr = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;

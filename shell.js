@@ -8,6 +8,26 @@ const NAV = [{
   group: "main",
   icon: "overview"
 }, {
+  id: "earnings",
+  label: "Earnings",
+  group: "money",
+  icon: "income"
+}, {
+  id: "payments",
+  label: "Payments",
+  group: "money",
+  icon: "check"
+}, {
+  id: "invoices",
+  label: "Invoices",
+  group: "money",
+  icon: "report"
+}, {
+  id: "tax",
+  label: "Taxes",
+  group: "money",
+  icon: "budgets"
+}, {
   id: "cash",
   label: "Cash Checker",
   group: "main",
@@ -90,6 +110,7 @@ const NAV = [{
 }];
 const GROUPS = {
   main: "Dashboard",
+  money: "Money",
   log: "Log & track",
   analyze: "Analyze",
   plan: "Plan",
@@ -116,20 +137,22 @@ function Sidebar({
   cloudEnabled,
   session,
   setSession,
-  userRole
+  userRole,
+  navOpen
 }) {
   const {
     state,
     actions,
     computed
   } = useStore();
-  const role = (userRole || state.settings.userRole || state.session.role || "owner") === "assistant" ? "assistant" : "owner";
+  const role = (userRole || window.LEDGER_ROLE || state.session.role || "owner") === "assistant" ? "assistant" : "owner";
   const perms = ROLE_PERMS[role] || ROLE_PERMS.owner;
   const visible = NAV.filter(n => perms.canSee.includes(n.id));
   const groups = [...new Set(visible.map(v => v.group))];
   const debtBadge = computed.activeDebts.length || null;
   const upcomingBadge = computed.upcoming.filter(u => u.daysOut <= 3).length || null;
   return /*#__PURE__*/React.createElement("aside", {
+    className: "app-side" + (navOpen ? " open" : ""),
     style: {
       width: 224,
       borderRight: "1px solid var(--border)",
@@ -377,23 +400,41 @@ function Sidebar({
   )));
 }
 
+// Says where the data really is, and why if it isn't saving.
+function SyncPill({ session }) {
+  const s = useSyncStatus(), [open, setOpen] = useState(false);
+  const time = s.at && new Date(s.at).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+  const bad = s.phase === "error";
+  const label = !session ? "On this device only" : bad ? "Not syncing" : s.phase === "synced" ? "Synced " + time : s.phase === "saving" ? "Saving…" : "Connecting…";
+  const color = bad || !session ? "var(--down)" : s.phase === "synced" ? "var(--up)" : "var(--warn)";
+  return React.createElement("div", { style: { position: "relative" } },
+    React.createElement("button", { type: "button", className: "lx-tap", role: "status", onClick: () => bad ? setOpen(!open) : syncStatus.retry(), title: bad ? "See why" : "Sync now" },
+      React.createElement("span", { className: "lx-dot", style: { background: color } }), label),
+    bad && open && React.createElement("div", { className: "lx-pop lx-pad", style: { left: 0, right: "auto", fontSize: 13, lineHeight: 1.6 } },
+      React.createElement("p", { style: { margin: "0 0 12px" } }, s.error), React.createElement("p", { className: "lx-muted lx-small", style: { margin: "0 0 12px" } }, "Your changes are safe on this device."),
+      React.createElement(Button, { variant: "primary", size: "sm", onClick: () => { setOpen(false); syncStatus.retry(); } }, "Try again")));
+}
+
 // ============================================================================
 // TOPBAR
 // ============================================================================
 function Topbar({
   active,
   setActive,
-  openAddTx
+  openAddTx,
+  openNav,
+  session
 }) {
   const {
     state,
     actions,
     computed
   } = useStore();
-  const role = state.session.role;
+  const role = window.LEDGER_ROLE || state.session.role;
   const perms = ROLE_PERMS[role] || ROLE_PERMS.owner;
   const fxRate = state.settings.fxRate || 58.42;
   return /*#__PURE__*/React.createElement("header", {
+    className: "app-top",
     style: {
       display: "flex",
       alignItems: "center",
@@ -403,7 +444,8 @@ function Topbar({
       background: "var(--panel-alt)",
       flexShrink: 0
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, React.createElement("button", { type: "button", className: "lx-tap lx-menu", onClick: openNav, "aria-label": "Open menu" }, React.createElement(Glyph, { d: "M2.5 4H13.5 M2.5 8H13.5 M2.5 12H13.5", size: 14 })), /*#__PURE__*/React.createElement("div", {
+    className: "hide-sm",
     style: {
       padding: "5px 10px",
       border: "1px solid var(--border)",
@@ -446,28 +488,7 @@ function Topbar({
       color: "var(--text)",
       fontWeight: 700
     }
-  }, Number(fxRate).toFixed(2))), /*#__PURE__*/React.createElement("div", {
-    style: {
-      padding: "5px 10px",
-      border: "1px solid var(--border)",
-      background: "var(--panel)",
-      borderRadius: "var(--radius)",
-      fontFamily: "var(--font-mono)",
-      fontSize: 11.5,
-      color: "var(--muted)",
-      display: "flex",
-      alignItems: "center",
-      gap: 8,
-      whiteSpace: "nowrap"
-    }
-  }, /*#__PURE__*/React.createElement("span", {
-    style: {
-      width: 6,
-      height: 6,
-      background: "var(--up)",
-      borderRadius: "50%"
-    }
-  }), "Saved \xB7 local"), /*#__PURE__*/React.createElement("div", {
+  }, Number(fxRate).toFixed(2))), React.createElement(SyncPill, { session }), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1
     }
@@ -481,10 +502,10 @@ function Topbar({
   }, "Coach"), perms.canSee.includes("report") && /*#__PURE__*/React.createElement(Button, {
     icon: ICONS.download,
     onClick: () => setActive("report")
-  }, "Reports"), /*#__PURE__*/React.createElement(IconBtn, {
-    icon: state.settings.mode === "light" ? ICONS.bell : ICONS.bell,
+  }, "Reports"), React.createElement(ReminderBell, { setActive }), /*#__PURE__*/React.createElement(IconBtn, {
+    icon: state.settings.mode === "light" ? "M13 9.5A5.5 5.5 0 1 1 6.5 3A4.5 4.5 0 0 0 13 9.5Z" : "M8 5A3 3 0 1 0 8 11A3 3 0 1 0 8 5 M8 1.5V3 M8 13V14.5 M1.5 8H3 M13 8H14.5",
     onClick: () => actions.setSetting("mode", state.settings.mode === "light" ? "dark" : "light"),
-    title: "Toggle light/dark"
+    title: state.settings.mode === "light" ? "Switch to dark" : "Switch to light"
   }));
 }
 
@@ -499,6 +520,10 @@ function PageHeader({
   } = useStore();
   const meta = NAV.find(n => n.id === active);
   const subs = {
+    earnings: "Every payday, and every invoice or timesheet that gets you there.",
+    payments: "This month's bills, under the paycheck that covers each one.",
+    invoices: "Upload the ones you have, make the ones you don't.",
+    tax: "What you'll owe the BIR, and how much to set aside each payday.",
     overview: "Your money snapshot — cash, income, expenses, debt, health.",
     cash: "How long your cash lasts · safety score · 30-day obligations.",
     transactions: "Every inflow and outflow logged · search, filter, edit, delete.",
@@ -512,7 +537,7 @@ function PageHeader({
     coach: "Real analysis of your data — what to cut, what to fix, what's safe.",
     budgets: "Caps per category · pacing tracker.",
     goals: "Savings goals · contributions · projected complete dates.",
-    subscriptions: "Recurring rules — auto-generate transactions every month.",
+    subscriptions: "Bills and income that repeat every month.",
     report: "Personal Income Statement · Ledger · Cash Flow · Health Summary · CSV export.",
     settings: "Profile, categories, cash accounts, data import/export."
   };

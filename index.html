@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ledger · Personal Finance Dashboard</title>
 
-  <!-- CSP removed to allow Supabase auth -->
-
+  
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -14,6 +13,7 @@
     rel="stylesheet"
   />
 
+  <link rel="stylesheet" href="styles.css?v=5" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; min-height: 100%; }
@@ -42,40 +42,48 @@
   <div id="root"></div>
 
   <!-- EmailJS -->
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js" crossorigin="anonymous"></script>
+  <script src="vendor/email.min.js"></script>
 
   <!-- Supabase client -->
-  <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous"></script>
+  <script src="vendor/supabase.js"></script>
 
   <!-- Your Supabase credentials -->
-  <script src="supabase-config.js?v=4"></script>
+  <script src="supabase-config.js?v=5"></script>
 
   <!-- EmailJS credentials -->
-  <script src="emailjs-config.js?v=4"></script>
+  <script src="emailjs-config.js?v=5"></script>
 
   <!-- Supabase auth + sync helpers -->
-  <script src="supabase-sync.js?v=4"></script>
+  <script src="supabase-sync.js?v=5"></script>
 
   <!-- React -->
-  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+  <script src="vendor/react.production.min.js"></script>
+  <script src="vendor/react-dom.production.min.js"></script>
 
   <!-- App -->
-  <script src="theme.js?v=4"></script>
-  <script src="ui.js?v=4"></script>
-  <script src="store.js?v=4"></script>
-  <script src="charts.js?v=4"></script>
-  <script src="shell.js?v=4"></script>
-  <script src="cloud-bridge.js?v=4"></script>
-  <script src="screens-transactions.js?v=4"></script>
-  <script src="screens-overview.js?v=4"></script>
-  <script src="screens-calendar.js?v=4"></script>
-  <script src="screens-debt.js?v=4"></script>
-  <script src="screens-plan.js?v=4"></script>
-  <script src="screens-analyze.js?v=4"></script>
-  <script src="screens-reports.js?v=4"></script>
-  <script src="screens-expected.js?v=4"></script>
-  <script src="screens-settings.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="theme.js?v=5"></script>
+  <script src="ui.js?v=5"></script>
+  <script src="money.js?v=5"></script>
+  <script src="sync-merge.js?v=5"></script>
+  <script src="files.js?v=5"></script>
+  <script src="store.js?v=5"></script>
+  <script src="charts.js?v=5"></script>
+  <script src="shell.js?v=5"></script>
+  <script src="cloud-bridge.js?v=5"></script>
+  <script src="screens-transactions.js?v=5"></script>
+  <script src="screens-overview.js?v=5"></script>
+  <script src="screens-calendar.js?v=5"></script>
+  <script src="screens-debt.js?v=5"></script>
+  <script src="screens-plan.js?v=5"></script>
+  <script src="screens-analyze.js?v=5"></script>
+  <script src="screens-reports.js?v=5"></script>
+  <script src="screens-expected.js?v=5"></script>
+  <script src="screens-settings.js?v=5"></script>
+  <script src="screens-earnings.js?v=5"></script>
+  <script src="screens-payments.js?v=5"></script>
+  <script src="screens-invoices.js?v=5"></script>
+  <script src="screens-tax.js?v=5"></script>
+  <script src="reminders.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

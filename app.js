@@ -4,11 +4,18 @@
 
 function App() {
   const { state, actions } = useStore();
-  const [active, setActive] = useState("overview");
+  const [active, setScreen] = useState("overview");
+  const [target, setTarget] = useState(null); // where inside the screen to land
+  const [navOpen, setNavOpen] = useState(false);
+  const setActive = (id, detail) => { setScreen(id); setTarget(detail || null); setNavOpen(false); };
   const [showAddTx, setShowAddTx] = useState(false);
   const [session, setSession] = useState(null);
   const [userRole, setUserRole] = useState("owner");
   const [authChecked, setAuthChecked] = useState(false);
+
+  // Read by code outside React: file uploads and the assistant's limits.
+  window.LEDGER_UID = session ? session.user.id : null;
+  window.LEDGER_ROLE = userRole;
 
   // Apply theme
   useEffect(() => {
@@ -42,7 +49,6 @@ function App() {
       if (s && s.user && s.user.email) {
         sbGetUserRole(s.user.email).then(role => {
           setUserRole(role);
-          actions.setSetting("userRole", role);
         }).catch(e => console.warn("role fetch failed", e));
       }
     }).catch(() => {
@@ -58,11 +64,9 @@ function App() {
           try {
             const role = await sbGetUserRole(s.user.email);
             setUserRole(role);
-            actions.setSetting("userRole", role);
           } catch(e) {}
         } else {
           setUserRole("owner");
-          actions.setSetting("userRole", "owner");
         }
       });
       return () => unsub && unsub();
@@ -95,14 +99,20 @@ function App() {
   return React.createElement("div", {
     style: { minHeight: "100vh", display: "flex", background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-ui)" }
   },
-    isSupabaseEnabled() && session && React.createElement(CloudSync, { session, setSession }),
-    React.createElement(Sidebar, { active, setActive, cloudEnabled: isSupabaseEnabled(), session, setSession, userRole }),
+    isSupabaseEnabled() && session && React.createElement(CloudSync, { key: session.user.id, session }),
+    React.createElement(ReminderRunner, { session }),
+    React.createElement("div", { className: "lx-scrim" + (navOpen ? " open" : ""), onClick: () => setNavOpen(false) }),
+    React.createElement(Sidebar, { active, setActive, cloudEnabled: isSupabaseEnabled(), session, setSession, userRole, navOpen }),
     React.createElement("main", { style: { flex: 1, display: "flex", flexDirection: "column", minWidth: 0 } },
-      React.createElement(Topbar, { active, setActive, openAddTx: () => setShowAddTx(true) }),
+      React.createElement(Topbar, { active, setActive, openAddTx: () => setShowAddTx(true), openNav: () => setNavOpen(true), session }),
       React.createElement(PageHeader, { active }),
       React.createElement("div", { style: { flex: 1, overflow: "auto" } },
         React.createElement(React.Fragment, null,
           active === "overview"      && React.createElement(OverviewScreen,    { setActive, openAddTx: () => setShowAddTx(true) }),
+          active === "earnings"      && React.createElement(EarningsScreen,    { setActive }),
+          active === "payments"      && React.createElement(PaymentsScreen,    { key: target ? target.id : "", focusMonth: target && target.month }),
+          active === "invoices"      && React.createElement(InvoicesScreen,    null),
+          active === "tax"           && React.createElement(TaxScreen,         null),
           active === "cash"          && React.createElement(CashCheckerScreen, null),
           active === "transactions"  && React.createElement(TransactionsScreen,null),
           active === "expenses"      && React.createElement(ExpensesScreen,    null),
@@ -118,7 +128,7 @@ function App() {
           active === "subscriptions" && React.createElement(RecurringScreen,   null),
           active === "report"        && React.createElement(ReportScreen,      { userRole, session }),
           active === "expected"      && React.createElement(ExpectedScreen,    { userRole }),
-          active === "settings"      && React.createElement(SettingsScreen,    null)
+          active === "settings"      && React.createElement(SettingsScreen,    { key: target ? target.section : "", initial: target && target.section })
         )
       )
     ),

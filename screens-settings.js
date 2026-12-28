@@ -2,19 +2,25 @@
 // screens-settings.jsx — Settings screen: profile, accounts, categories, data ops
 // ============================================================================
 
-function SettingsScreen() {
+function SettingsScreen({ initial }) {
   const {
     state,
     actions
   } = useStore();
   const toast = useToast();
-  const [section, setSection] = useState("profile");
+  const [section, setSection] = useState(initial || "profile");
   const sections = [{
     id: "profile",
     label: "Profile"
   }, {
     id: "appearance",
     label: "Appearance"
+  }, {
+    id: "reminders",
+    label: "Reminders"
+  }, {
+    id: "business",
+    label: "Invoice details"
   }, {
     id: "categories",
     label: "Categories"
@@ -55,7 +61,7 @@ function SettingsScreen() {
       fontWeight: section === s.id ? 600 : 500,
       borderRadius: "var(--radius)"
     }
-  }, s.label)))), /*#__PURE__*/React.createElement("div", null, section === "profile" && /*#__PURE__*/React.createElement(ProfileSection, null), section === "appearance" && /*#__PURE__*/React.createElement(AppearanceSection, null), section === "categories" && /*#__PURE__*/React.createElement(CategoriesSection, null), section === "accounts" && /*#__PURE__*/React.createElement(AccountsSection, null), section === "data" && /*#__PURE__*/React.createElement(DataSection, null), section === "team" && /*#__PURE__*/React.createElement(TeamSection, null)));
+  }, s.label)))), /*#__PURE__*/React.createElement("div", null, section === "profile" && /*#__PURE__*/React.createElement(ProfileSection, null), section === "appearance" && /*#__PURE__*/React.createElement(AppearanceSection, null), section === "reminders" && React.createElement(RemindersSection, null), section === "business" && React.createElement(BusinessSection, null), section === "categories" && /*#__PURE__*/React.createElement(CategoriesSection, null), section === "accounts" && /*#__PURE__*/React.createElement(AccountsSection, null), section === "data" && /*#__PURE__*/React.createElement(DataSection, null), section === "team" && /*#__PURE__*/React.createElement(TeamSection, null)));
 }
 function ProfileSection() {
   const {
@@ -753,13 +759,13 @@ function DataSection() {
       fontSize: 12,
       lineHeight: 1.5
     }
-  }, "All your data lives in this browser's localStorage. Nothing is sent anywhere. Back up regularly using the buttons below."), /*#__PURE__*/React.createElement("div", {
+  }, window.LEDGER_UID ? "Your data is kept on this device and synced to your private Supabase account, so every laptop you sign in on shows the same thing." : "You're not signed in, so your data lives only in this browser."), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 11,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
-  }, "Last manual backup: ", state.lastBackup ? new Date(state.lastBackup).toLocaleString() : "never")), /*#__PURE__*/React.createElement("div", {
+  }, "Last manual backup: ", state.lastBackup ? new Date(state.lastBackup).toLocaleString() : "never")), React.createElement(BackupCard, null), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
       flexDirection: "column",
@@ -901,7 +907,7 @@ function TeamSection() {
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const isOwner = state.settings.userRole !== "assistant";
+  const isOwner = window.LEDGER_ROLE !== "assistant";
 
   useEffect(() => {
     if (!isOwner) return;

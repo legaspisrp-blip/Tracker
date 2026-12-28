@@ -1,6 +1,6 @@
 # Ledger · Personal Finance Dashboard
 
-A real working personal-finance app. Track expenses, income, debts, credit utilization, budgets, goals, and forecasts. All numbers are computed live from data you enter — there is no fake or seed data. Data persists locally in your browser via `localStorage`.
+A real working personal-finance app. Track expenses, income, debts, credit utilization, budgets, goals, and forecasts. All numbers are computed live from data you enter — there is no fake or seed data. Data is kept in your browser and, when you sign in, synced through Supabase so every laptop shows the same thing.
 
 ---
 
@@ -31,7 +31,7 @@ Drop the folder in or import the repo. Framework preset: **Other**. Build comman
 ## How it works
 
 ### Single source of truth
-All app state lives in one object managed by a React reducer (`store.jsx`). Every change runs through `dispatch()` and is auto-persisted to `localStorage` (key `ledger:state:v2`).
+All app state lives in one object managed by a React reducer (`store.js`). Every change runs through `dispatch()` and is auto-persisted to `localStorage` (key `ledger:state:v2`).
 
 ### Real computations
 The `computed` slice in `useStore()` recomputes derived values (cash on hand, savings rate, DTI, health score, upcoming bills, etc.) every render via `useMemo`. No stale numbers anywhere.
@@ -50,6 +50,11 @@ Monthly recurring rules auto-generate a transaction on the first render of the m
 |---|---|
 | **Overview** | KPI ticker · 6-month cashflow chart · upcoming bills · by-category spend · debt summary · goal previews · recent transactions |
 | **Cash Checker** | Survival-runway number · safety score · 30-day cash vs obligations · account breakdown |
+| **Earnings** | Each client's paydays, and the invoice or timesheet that goes with each one · received vs expected by month · tax withheld |
+| **Payments** | Each month's bills under the paycheck that covers them · tick to pay, drag to another paycheck · loan payoff sliders |
+| **Invoices** | Upload a file, or create an invoice and save it as PDF or email it · draft / sent / paid / overdue |
+| **Taxes** | PH self-employed estimate: 8% vs graduated with 40% deduction vs itemized · quarterly forms, deadlines, 2307 credits |
+| **Reminders** | Bell, browser notification and daily email while the app is open · calendar file (.ics) for when it is closed |
 | **Transactions / Expenses / Income** | Full CRUD · search · filter (date range, category, account) · CSV export |
 | **Calendar** | Dynamic month/year navigation · agenda view · debts + recurring + credit cycles + actuals overlaid |
 | **Debt** | Per-debt CRUD · snowball / avalanche / due-date sorting · live payoff calculator with months-saved & interest-avoided |
@@ -67,26 +72,18 @@ Monthly recurring rules auto-generate a transaction on the first render of the m
 
 ## File map
 
-```
-ledger/
-├── index.html                    # Entry · loads React + Babel + all scripts
-├── README.md                     # This file
-├── theme.jsx                     # Variants A (Terminal) + B (Quiet Ledger), light/dark palettes
-├── store.jsx                     # Reducer, actions, localStorage persistence, computed slice
-├── ui.jsx                        # Panel, Button, Modal, Input, Field, Toast, Empty, Chip, etc.
-├── charts.jsx                    # AreaChart SVG primitive
-├── shell.jsx                     # Sidebar, Topbar, PageHeader, role permissions
-├── login.jsx                     # Two-role sign-in
-├── app.jsx                       # Root: routing, theme application, screen switcher
-├── screens-transactions.jsx      # Transactions / Expenses / Income + TransactionForm + filter
-├── screens-overview.jsx          # Overview dashboard + Cash Checker + DonutMini
-├── screens-calendar.jsx          # Month + agenda views
-├── screens-debt.jsx              # Debt + Credit + Payoff calculator + payment flows
-├── screens-plan.jsx              # Budgets + Goals + Recurring rules
-├── screens-analyze.jsx           # Health & Loan + Forecast + Money Coach
-├── screens-reports.jsx           # 4-tab monthly reports + print stylesheet
-└── screens-settings.jsx          # Profile + Appearance + Categories + Accounts + Data ops
-```
+| File | What it holds |
+|---|---|
+| `index.html`, `styles.css`, `vendor/` | Entry page, shared styles, local copies of React, supabase-js and EmailJS |
+| `store.js` | All state, actions and derived numbers |
+| `money.js` | Pay schedules, bills, loan payoff, PH tax rates (`PH_TAX`), reminders, calendar file |
+| `cloud-bridge.js`, `supabase-sync.js`, `sync-merge.js` | Sign-in, and syncing and merging between devices |
+| `files.js` | Invoice file storage |
+| `reminders.js` | Bell, notifications, daily email, reminder settings |
+| `theme.js`, `ui.js`, `charts.js`, `shell.js`, `app.js` | Look, shared controls, navigation, routing |
+| `screens-*.js` | One file per screen or group of screens |
+
+After changing a script, raise the `?v=` number in `index.html` so browsers fetch the new copy.
 
 ---
 
@@ -94,60 +91,48 @@ ledger/
 
 ### Change the default categories
 
-Edit `EMPTY_STATE.categories` in `store.jsx` (line ~30). Or use the Settings → Categories screen at runtime.
+Edit `EMPTY_STATE.categories` in `store.js`. Or use the Settings → Categories screen at runtime.
 
 ### Add a new screen
 
 1. Create the component, register it on `window` at the bottom of its file.
-2. Add a NAV entry in `shell.jsx` (with `group` and `icon` keys).
-3. Add the screen ID to the appropriate role's `canSee` array in `shell.jsx · ROLE_PERMS`.
-4. Wire it into the `<App>` router in `app.jsx`.
+2. Add a NAV entry in `shell.js` (with `group` and `icon` keys).
+3. Add the screen ID to the appropriate role's `canSee` array in `shell.js · ROLE_PERMS`.
+4. Wire it into the `<App>` router in `app.js`.
 
 ### Add a new icon
 
-Add a path to `ICONS` in `ui.jsx`. Reference by key in `<Glyph d={ICONS.yourKey} />`.
+Add a path to `ICONS` in `ui.js`. Reference by key in `<Glyph d={ICONS.yourKey} />`.
 
 ### Change the palette
 
-`theme.jsx · PALETTES` — four palettes (`a-light`, `a-dark`, `b-light`, `b-dark`). Edit hex / oklch values.
+`theme.js · PALETTES` — four palettes (`a-light`, `a-dark`, `b-light`, `b-dark`). Edit hex / oklch values.
 
 ### Change the default FX rate
 
-`EMPTY_STATE.settings.fxRate` in `store.jsx`. Users override it from the Forecast screen.
+`EMPTY_STATE.settings.fxRate` in `store.js`. Users override it from the Forecast screen.
 
 ---
 
 ## Architecture notes
 
 ### Why no framework / build step
-Static HTML + CDN React + inline JSX via Babel-standalone. Pros: zero dependencies, deploys anywhere, anyone can clone and run in 30 seconds. Cons: Babel-in-browser is slower than a Vite build. For 18 files of <50KB each it's a non-issue. When you outgrow it, move to Vite — the files port over cleanly.
+Plain HTML and scripts, with libraries kept in `vendor/`. It deploys anywhere and still opens when a CDN is blocked.
 
 ### Why globals over imports
-Each `<script type="text/babel">` gets its own scope. We stash exports on `window` at the bottom of each file. It's not pretty, but it keeps the file count small and the deployment trivial.
+Scripts are loaded in order and share exports through `window`. It's not pretty, but it keeps the file count small and the deployment trivial.
 
 ### Why a reducer instead of Zustand/Redux
 React's built-in `useReducer` is enough for this size of app. No external state library to learn. The shape and actions are designed to be drop-in compatible with Supabase/Firebase RPC calls when you want server state.
 
 ---
 
-## What's still a prototype
+## Known limits
 
-Honest list, so there are no surprises:
-
-1. **No real auth.** Login is role selection. Both roles share the same browser-local data. For separate accounts across devices, swap the persistence layer in `store.jsx` for Supabase or Firebase Auth + Firestore. The store actions stay the same.
-2. **No PDF export library.** "Print / Save as PDF" uses the browser's print dialog with a print stylesheet. For polished branded PDFs, integrate `react-pdf` or `jsPDF`.
-3. **FX rate is manual.** No live exchange-rate fetch. Endpoint to wire: `https://api.frankfurter.app/latest?from=USD&to=PHP` (free, no key). 5 lines of code.
-4. **No backend.** localStorage only. The Settings → Data → Backup/Restore is your safety net. Wire Supabase for true cloud sync.
-
-### Recommended next steps when you go production
-
-| Need | Drop-in choice |
-|---|---|
-| Real auth + per-user data | **Supabase** (Postgres + Row-Level Security + Auth) |
-| Live FX rate | `frankfurter.app` or `exchangerate.host` |
-| Polished PDF | `react-pdf` or browser-side `jsPDF + html2canvas` |
-| Hot reload + TypeScript | **Vite** — files port over with minor adjustments |
-| Mobile app | **Capacitor** wraps this same code as iOS/Android |
+1. **The FX rate is manual.** Change it on the Forecast screen.
+2. **Email and browser reminders need the app open.** Use the calendar file for alerts at any time.
+3. **Tax figures are estimates**, and created invoices do not replace BIR-registered ones.
+4. **PDFs use the browser's print dialog.**
 
 ---
 

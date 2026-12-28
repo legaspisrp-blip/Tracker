@@ -559,7 +559,7 @@ function DebtScreen() {
         mono: true,
         weight: 600
       })
-    }, fmtMoney(d.monthlyPayment)), /*#__PURE__*/React.createElement("td", {
+    }, fmtMoney(Money.debtDue(d))), /*#__PURE__*/React.createElement("td", {
       style: cellStyle({
         pad: "10px 12px",
         align: "right",
@@ -594,7 +594,7 @@ function DebtScreen() {
         color: "var(--faint)",
         fontFamily: "var(--font-mono)"
       }
-    }, d.paidMonths, "/", d.totalMonths, " \xB7 ", fmtPct(pct, 0)))), /*#__PURE__*/React.createElement("td", {
+    }, +(d.paidMonths || 0).toFixed(1), "/", +(d.totalMonths || 0).toFixed(1), " \xB7 ", fmtPct(pct, 0)))), /*#__PURE__*/React.createElement("td", {
       style: cellStyle({
         pad: "10px 12px",
         align: "right"
@@ -634,7 +634,7 @@ function DebtScreen() {
       pad: "10px 12px",
       color: "var(--muted)"
     })
-  }, "Completed \xB7 ", d.totalMonths, " payments"), /*#__PURE__*/React.createElement("td", {
+  }, "Completed \xB7 ", +(d.totalMonths || 0).toFixed(1), " payments"), /*#__PURE__*/React.createElement("td", {
     style: cellStyle({
       pad: "10px 12px"
     })

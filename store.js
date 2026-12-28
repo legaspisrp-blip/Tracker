@@ -4,7 +4,7 @@
 // ============================================================================
 
 const LS_KEY = "ledger:state:v2";
-const APP_VERSION = "0.9.0";
+const APP_VERSION = "1.0.0";
 
 const EMPTY_STATE = {
   version: APP_VERSION,
@@ -32,6 +32,9 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
+  incomeSources: [], payLog: {}, invoices: [],
+  business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
+  tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0
 };
 
@@ -68,7 +71,7 @@ function reducer(state, action) {
       if (prev.chargedCreditId) credits = chargeCreditAccount(credits, prev, "reverse");
       if (next.creditId) credits = recordCreditTxOnCredits(credits, next, "apply");
       if (next.chargedCreditId) credits = chargeCreditAccount(credits, next, "apply");
-      return { ...state, transactions: state.transactions.map(t => t.id === action.id ? next : t), cashAccounts: accs, debts, creditAccounts: credits };
+      return { ...relinkTx(state, next), transactions: state.transactions.map(t => t.id === action.id ? next : t), cashAccounts: accs, debts, creditAccounts: credits };
     }
     case "DELETE_TRANSACTION": {
       const prev = state.transactions.find(t => t.id === action.id);
@@ -77,7 +80,7 @@ function reducer(state, action) {
       const debts = prev.debtId ? recordDebtTxOnDebts(state.debts, prev, "reverse") : state.debts;
       let credits = prev.creditId ? recordCreditTxOnCredits(state.creditAccounts, prev, "reverse") : state.creditAccounts;
       if (prev.chargedCreditId) credits = chargeCreditAccount(credits, prev, "reverse");
-      return { ...state, transactions: state.transactions.filter(t => t.id !== action.id), cashAccounts: accs, debts, creditAccounts: credits };
+      return { ...unlinkTx(state, prev), transactions: state.transactions.filter(t => t.id !== action.id), cashAccounts: accs, debts, creditAccounts: credits };
     }
     case "ADD_DEBT": return { ...state, debts: [...state.debts, { id: uid("debt"), paidMonths: 0, status: "active", ...action.payload }] };
     case "UPDATE_DEBT": return { ...state, debts: state.debts.map(d => d.id === action.id ? { ...d, ...action.patch } : d) };
@@ -100,8 +103,8 @@ function reducer(state, action) {
     case "UPDATE_EXPECTED": return { ...state, expectedIncome: state.expectedIncome.map(e => e.id === action.id ? { ...e, ...action.patch } : e) };
     case "DELETE_EXPECTED": return { ...state, expectedIncome: state.expectedIncome.filter(e => e.id !== action.id) };
     // ---- PLANNED EXPENSES ----
-    case "ADD_PLANNED_EXPENSE": return { ...state, plannedExpenses: [...state.plannedExpenses, { id: uid("pexp"), status: "pending", createdAt: Date.now(), ...action.payload }] };
-    case "UPDATE_PLANNED_EXPENSE": return { ...state, plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, ...action.patch } : e) };
+    case "ADD_PLANNED_EXPENSE": return action.payload.id && state.plannedExpenses.some(e => e.id === action.payload.id) ? state : { ...state, plannedExpenses: [...state.plannedExpenses, { id: uid("pexp"), status: "pending", createdAt: Date.now(), ...action.payload }] };
+    case "UPDATE_PLANNED_EXPENSE": return { ...state, plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, ...action.patch, custom: e.custom || (action.patch.amount != null && action.patch.amount !== e.amount) } : e) };
     case "DELETE_PLANNED_EXPENSE": return { ...state, plannedExpenses: state.plannedExpenses.filter(e => e.id !== action.id) };
     // Complete a planned expense: mark as done + create actual transaction
     case "COMPLETE_PLANNED_EXPENSE": {
@@ -111,14 +114,76 @@ function reducer(state, action) {
         date: action.date || dateISO(new Date()), particular: pe.particular,
         amount: action.amount || pe.amount, kind: "expense",
         categoryId: pe.categoryId, accountId: action.accountId || pe.accountId || null,
-        debtId: pe.debtId || null,
+        debtId: pe.debtId || null, creditId: pe.creditId || null,
         note: "Completed from planned expense.", plannedExpenseId: pe.id };
       const accs = applyTxToAccounts(state.cashAccounts, tx, "apply");
       let debts = state.debts;
       if (pe.debtId) debts = recordDebtTxOnDebts(state.debts, tx, "apply");
       return { ...state,
         plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, status: "completed", completedAt: Date.now(), actualAmount: tx.amount } : e),
-        transactions: [...state.transactions, tx], cashAccounts: accs, debts };
+        transactions: [...state.transactions, tx], cashAccounts: accs, debts,
+        creditAccounts: tx.creditId ? recordCreditTxOnCredits(state.creditAccounts, tx, "apply") : state.creditAccounts };
+    }
+    // ---- BILLS BOARD (a bill row comes from Money.billsFor) ----
+    case "SET_BILL": return { ...state, plannedExpenses: upsertBill(state, action.bill, action.patch) };
+    case "PAY_BILL": {
+      const b = action.bill;
+      if (b.paid) return state;
+      const tx = { id: "tx_pay_" + b.id, createdAt: Date.now(), logger: "system", date: action.date, particular: b.name,
+        amount: action.amount, kind: "expense", categoryId: b.categoryId || null, accountId: action.accountId || null,
+        debtId: b.debtId || null, creditId: b.creditId || null, plannedExpenseId: b.id, note: "" };
+      return { ...state,
+        plannedExpenses: upsertBill(state, b, { status: "completed", completedAt: Date.now(), actualAmount: action.amount }),
+        transactions: [...state.transactions.filter(t => t.id !== tx.id), tx],
+        cashAccounts: applyTxToAccounts(state.cashAccounts, tx, "apply"),
+        debts: tx.debtId ? recordDebtTxOnDebts(state.debts, tx, "apply") : state.debts,
+        creditAccounts: tx.creditId ? recordCreditTxOnCredits(state.creditAccounts, tx, "apply") : state.creditAccounts };
+    }
+    case "UNPAY_BILL": {
+      const tx = state.transactions.find(t => t.plannedExpenseId === action.id);
+      if (tx) return reducer(state, { type: "DELETE_TRANSACTION", id: tx.id });
+      return { ...state, plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, status: "pending", completedAt: null, actualAmount: null } : e) };
+    }
+    // ---- PAYDAYS (a pay row comes from Money.periodsFor) ----
+    case "LOG_PAY": return { ...state, payLog: { ...state.payLog, [action.key]: { ...(state.payLog || {})[action.key], ...action.patch } } };
+    case "RECEIVE_PAY": {
+      const p = action.pay;
+      if (p.received) return state;
+      const tx = { id: "tx_inc_" + p.key, createdAt: Date.now(), logger: "system", date: action.date, particular: p.source.name,
+        amount: action.amount, withheld: action.withheld || 0, kind: "income", categoryId: p.source.categoryId || "cat-freelance",
+        accountId: action.accountId || null, sourceId: p.source.id, payKey: p.key, note: "" };
+      return { ...state,
+        payLog: { ...state.payLog, [p.key]: { ...(state.payLog || {})[p.key], sent: true, received: true, actual: action.amount, receivedDate: action.date, txId: tx.id } },
+        invoices: state.invoices.map(i => i.payKey === p.key && i.docType !== "timesheet" ? { ...i, status: "paid", paidDate: action.date } : i),
+        transactions: [...state.transactions.filter(t => t.id !== tx.id), tx],
+        cashAccounts: applyTxToAccounts(state.cashAccounts, tx, "apply") };
+    }
+    case "UNRECEIVE_PAY": return reducer(state, { type: "DELETE_TRANSACTION", id: "tx_inc_" + action.key });
+    // ---- SOURCES / INVOICES / TAX ----
+    case "SAVE_ITEM": {
+      const list = state[action.list] || [], has = list.some(x => x.id === action.item.id);
+      return { ...state, [action.list]: has ? list.map(x => x.id === action.item.id ? { ...x, ...action.item } : x) : [...list, action.item] };
+    }
+    case "DELETE_ITEM": return { ...state, [action.list]: (state[action.list] || []).filter(x => x.id !== action.id) };
+    case "PATCH_SECTION": return { ...state, [action.section]: { ...state[action.section], ...action.patch } };
+    case "SET_TAX_YEAR": {
+      const years = (state.tax || {}).years || {}, y = years[action.year] || {};
+      const next = action.q ? { ...y, q: { ...y.q, [action.q]: { ...(y.q || {})[action.q], ...action.patch } } } : { ...y, ...action.patch };
+      return { ...state, tax: { ...state.tax, years: { ...years, [action.year]: next } } };
+    }
+    // Load a private plan file. "replace" swaps recurring bills, debts and
+    // still-pending planned items; logged transactions and accounts stay.
+    case "IMPORT_PLAN": {
+      const p = action.plan, fresh = (list, add) => [...list, ...add.filter(x => !list.some(y => y.id === x.id))];
+      const swap = action.mode === "replace";
+      return { ...state,
+        incomeSources: fresh(state.incomeSources, p.incomeSources || []),
+        recurring: swap ? [...state.recurring.filter(r => r.kind === "income"), ...p.recurring] : fresh(state.recurring, p.recurring || []),
+        debts: swap ? [...p.debts] : fresh(state.debts, p.debts || []),
+        plannedExpenses: fresh(swap ? state.plannedExpenses.filter(e => e.status === "completed" || !(e.recurringId || e.debtId)) : state.plannedExpenses, p.plannedExpenses || []),
+        goals: fresh(state.goals, p.goals || []),
+        transactions: fresh(state.transactions, p.transactions || []),
+        payLog: { ...(p.payLog || {}), ...state.payLog } };
     }
     // Realize expected income: mark as received + create actual transaction
     case "REALIZE_INCOME": {
@@ -145,6 +210,32 @@ function reducer(state, action) {
   }
 }
 
+// Create or patch the planned-expense record behind a bill row.
+function upsertBill(state, b, patch) {
+  if (state.plannedExpenses.some(e => e.id === b.id)) return state.plannedExpenses.map(e => e.id === b.id ? { ...e, ...patch } : e);
+  return [...state.plannedExpenses, {
+    id: b.id, status: "pending", createdAt: Date.now(), particular: b.name, amount: b.amount, dueDate: b.dueDate,
+    categoryId: b.categoryId || null, accountId: b.accountId || null, note: "",
+    ...(b.type === "rec" ? { recurringId: b.refId } : b.type === "debt" ? { debtId: b.refId } : b.type === "cred" ? { creditId: b.refId } : {}),
+    ...patch }];
+}
+// Removing a payment's transaction puts its bill or payday back to pending.
+function unlinkTx(state, tx) {
+  let out = state;
+  if (tx.plannedExpenseId) out = { ...out, plannedExpenses: out.plannedExpenses.map(e => e.id === tx.plannedExpenseId ? { ...e, status: "pending", completedAt: null, actualAmount: null } : e) };
+  if (tx.expectedIncomeId) out = { ...out, expectedIncome: out.expectedIncome.map(e => e.id === tx.expectedIncomeId ? { ...e, status: "pending", receivedAt: null, actualAmount: null } : e) };
+  if (tx.payKey && (out.payLog || {})[tx.payKey]) {
+    const { received, actual, receivedDate, txId, ...rest } = out.payLog[tx.payKey];
+    out = { ...out, payLog: { ...out.payLog, [tx.payKey]: rest }, invoices: out.invoices.map(i => i.payKey === tx.payKey && i.status === "paid" ? { ...i, status: "sent", paidDate: null } : i) };
+  }
+  return out;
+}
+function relinkTx(state, tx) {
+  let out = state;
+  if (tx.plannedExpenseId) out = { ...out, plannedExpenses: out.plannedExpenses.map(e => e.id === tx.plannedExpenseId ? { ...e, actualAmount: tx.amount } : e) };
+  if (tx.payKey && (out.payLog || {})[tx.payKey]) out = { ...out, payLog: { ...out.payLog, [tx.payKey]: { ...out.payLog[tx.payKey], actual: tx.amount, receivedDate: tx.date } } };
+  return out;
+}
 function uid(prefix) { return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7); }
 function round2(n) { return Math.round(n * 100) / 100; }
 // Increase credit balance when charging a purchase to a credit account
@@ -166,8 +257,10 @@ function recordDebtTxOnDebts(debts, tx, direction) {
   const delta = direction === "apply" ? 1 : -1;
   return debts.map(d => {
     if (d.id !== tx.debtId) return d;
-    const paidMonths = Math.max(0, (d.paidMonths || 0) + delta);
-    const status = paidMonths >= (d.totalMonths || Infinity) ? "done" : "active";
+    // A debt paid at 3x its installment moves three months per payment.
+    const months = d.multiplier && d.monthlyPayment ? tx.amount / d.monthlyPayment : 1;
+    const paidMonths = Math.max(0, Math.round(((d.paidMonths || 0) + delta * months) * 1e6) / 1e6);
+    const status = paidMonths >= (d.totalMonths || Infinity) - 0.005 ? "done" : "active";
     return { ...d, paidMonths, status };
   });
 }
@@ -196,7 +289,7 @@ function computeStats(state, options) {
   const net = monthIncome - monthExpense;
   const savingsRate = monthIncome ? net / monthIncome : null;
   const activeDebts = state.debts.filter(d => d.status === "active");
-  const monthlyDebtObligation = activeDebts.reduce((s, d) => s + (d.monthlyPayment || 0), 0);
+  const monthlyDebtObligation = activeDebts.reduce((s, d) => s + Money.debtDue(d), 0);
   const remainingPrincipal = activeDebts.reduce((s, d) => s + (d.monthlyPayment || 0) * Math.max(0, (d.totalMonths || 0) - (d.paidMonths || 0)), 0);
   const totalPrincipal = state.debts.reduce((s, d) => s + (d.monthlyPayment || 0) * (d.totalMonths || 0), 0);
   const paidPrincipal = state.debts.reduce((s, d) => s + (d.monthlyPayment || 0) * (d.paidMonths || 0), 0);
@@ -232,7 +325,7 @@ function computeStats(state, options) {
     byCategory: byCategorySorted, budgetStats, dailyBurn, survivalDays, daysInMonth, dayOfMonth,
     upcoming, health,
     transactionsThisMonth: thisMonthTxs, transactionsLastMonth: lastMonthTxs,
-    isEmpty: state.transactions.length === 0 && state.debts.length === 0 && state.creditAccounts.length === 0 && state.cashAccounts.length === 0
+    isEmpty: state.transactions.length === 0 && state.debts.length === 0 && state.creditAccounts.length === 0 && state.cashAccounts.length === 0 && state.incomeSources.length === 0
   };
 }
 function sumKind(txs, kind) { return txs.filter(t => t.kind === kind).reduce((s, t) => s + t.amount, 0); }
@@ -240,26 +333,17 @@ function sameMonth(dateStr, y, m) { if (!dateStr) return false; const p = dateSt
 function lastMonth(m) { return m === 0 ? 11 : m - 1; }
 function lastMonthYear(y, m) { return m === 0 ? y - 1 : y; }
 function dateISO(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+// Same bill list as the Payments screen, so paid, skipped and moved bills agree.
 function buildUpcoming(state, now) {
-  const items = [];
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  for (let offset = 0; offset < 60; offset++) {
-    const d = new Date(today);
-    d.setDate(d.getDate() + offset);
-    for (const debt of state.debts) {
-      if (debt.status !== "active") continue;
-      if (debt.dueDay === d.getDate()) items.push({ id: `debt-${debt.id}-${offset}`, date: dateISO(d), label: debt.name, amount: debt.monthlyPayment, kind: "debt", refId: debt.id, daysOut: offset });
-    }
-    for (const r of state.recurring) {
-      if (r.frequency !== "monthly") continue;
-      if (r.dueDay === d.getDate()) items.push({ id: `rec-${r.id}-${offset}`, date: dateISO(d), label: r.particular, amount: r.amount, kind: r.kind || "expense", categoryId: r.categoryId, refId: r.id, daysOut: offset });
-    }
-    for (const c of state.creditAccounts) {
-      if (c.dueDay === d.getDate() && (c.balance || 0) > 0) items.push({ id: `cred-${c.id}-${offset}`, date: dateISO(d), label: `${c.name} \u00b7 min pay`, amount: c.minPayment || Math.min(c.balance, c.balance * 0.05), kind: "credit", refId: c.id, daysOut: offset });
+  const today = dateISO(now), end = Money.addDays(today, 59), items = [];
+  const daysOut = date => Math.round((Date.parse(date) - Date.parse(today)) / 864e5);
+  for (let m = today.slice(0, 7); m <= end.slice(0, 7); m = Money.shiftMonth(m, 1)) {
+    for (const b of Money.billsFor(state, m, today)) {
+      if (b.paid || b.skipped || b.dueDate < today || b.dueDate > end) continue;
+      items.push({ id: b.id, date: b.dueDate, label: b.name, amount: b.amount, kind: b.type === "debt" ? "debt" : b.type === "cred" ? "credit" : "expense", categoryId: b.categoryId, refId: b.refId, daysOut: daysOut(b.dueDate) });
     }
   }
-  return items;
+  return items.sort((x, y) => x.date.localeCompare(y.date));
 }
 function computeHealth({ monthIncome, monthExpense, monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate }) {
   if (!monthIncome && !monthExpense && !cashOnHand) return null;
@@ -294,11 +378,11 @@ function loadInitial() {
 function StoreProvider({ children }) {
   const [state, dispatch] = React.useReducer(reducer, undefined, loadInitial);
 
-  // Save to localStorage on every state change + update timestamp
+  // Save to localStorage on every state change. Cloud sync works out what
+  // changed by comparing with the last synced copy, so no timestamp is needed.
   React.useEffect(() => {
     try {
-      const withTimestamp = { ...state, lastUpdated: Date.now() };
-      localStorage.setItem(LS_KEY, JSON.stringify(withTimestamp));
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
     }
     catch (e) { console.warn("Ledger: localStorage save failed", e); }
   }, [state]);
@@ -344,6 +428,17 @@ function StoreProvider({ children }) {
     deletePlannedExpense: id => dispatch({ type: "DELETE_PLANNED_EXPENSE", id }),
     completePlannedExpense: (id, date, amount, accountId) => dispatch({ type: "COMPLETE_PLANNED_EXPENSE", id, date, amount, accountId }),
     realizeIncome: (id, date, amount, accountId) => dispatch({ type: "REALIZE_INCOME", id, date, amount, accountId }),
+    setBill: (bill, patch) => dispatch({ type: "SET_BILL", bill, patch }),
+    payBill: (bill, o) => dispatch({ type: "PAY_BILL", bill, ...o }),
+    unpayBill: id => dispatch({ type: "UNPAY_BILL", id }),
+    logPay: (key, patch) => dispatch({ type: "LOG_PAY", key, patch }),
+    receivePay: (pay, o) => dispatch({ type: "RECEIVE_PAY", pay, ...o }),
+    unreceivePay: key => dispatch({ type: "UNRECEIVE_PAY", key }),
+    saveItem: (list, item) => dispatch({ type: "SAVE_ITEM", list, item }),
+    deleteItem: (list, id) => dispatch({ type: "DELETE_ITEM", list, id }),
+    patchSection: (section, patch) => dispatch({ type: "PATCH_SECTION", section, patch }),
+    setTaxYear: (year, q, patch) => dispatch({ type: "SET_TAX_YEAR", year, q, patch }),
+    importPlan: (plan, mode) => dispatch({ type: "IMPORT_PLAN", plan, mode }),
     importState: payload => dispatch({ type: "IMPORT_STATE", payload }),
     resetAll: () => dispatch({ type: "RESET_ALL" }),
     backupNow: () => dispatch({ type: "BACKUP_NOW" })
@@ -357,6 +452,7 @@ function StoreProvider({ children }) {
     const thisMonthStr = dateISO(today).slice(0, 7);
     for (const r of state.recurring) {
       if (r.frequency !== "monthly") continue;
+      if ((r.startMonth && thisMonthStr < r.startMonth) || (r.endMonth && thisMonthStr > r.endMonth)) continue;
       const lg = r.lastGenerated ? new Date(r.lastGenerated) : null;
       const alreadyThisMonth = lg && lg.getFullYear() === today.getFullYear() && lg.getMonth() === today.getMonth();
       if (alreadyThisMonth) continue;
@@ -368,6 +464,7 @@ function StoreProvider({ children }) {
       if (!alreadyExists) {
         const dueDate = dateISO(new Date(today.getFullYear(), today.getMonth(), r.dueDay));
         dispatch({ type: "ADD_PLANNED_EXPENSE", payload: {
+          id: Money.billId("rec", r.id, thisMonthStr), // same id on every device, so sync never doubles it
           particular: r.particular, amount: r.amount, dueDate,
           categoryId: r.categoryId, accountId: r.accountId,
           note: 'Auto-generated from "' + r.particular + '" recurring rule.',
@@ -383,7 +480,7 @@ function StoreProvider({ children }) {
     const today = new Date();
     const thisMonthStr = dateISO(today).slice(0, 7);
     for (const debt of state.debts) {
-      if (debt.status !== "active") continue;
+      if (debt.status !== "active" || (debt.startMonth && thisMonthStr < debt.startMonth)) continue;
       // Check pending AND completed — if either exists, skip (user handled it)
       const alreadyExists = (state.plannedExpenses || []).some(pe =>
         pe.debtId === debt.id && pe.dueDate && pe.dueDate.slice(0, 7) === thisMonthStr
@@ -391,8 +488,9 @@ function StoreProvider({ children }) {
       if (alreadyExists) continue;
       const dueDate = dateISO(new Date(today.getFullYear(), today.getMonth(), debt.dueDay || 1));
       dispatch({ type: "ADD_PLANNED_EXPENSE", payload: {
+        id: Money.billId("debt", debt.id, thisMonthStr),
         particular: "Payment · " + debt.name,
-        amount: debt.monthlyPayment,
+        amount: Money.debtDue(debt),
         dueDate,
         categoryId: (state.categories.find(c => c.id === "cat-debt") || {}).id || null,
         debtId: debt.id,
@@ -417,6 +515,7 @@ function StoreProvider({ children }) {
       const dueDate = dateISO(new Date(today.getFullYear(), today.getMonth(), dueDay));
       const minPay = credit.minPayment || Math.max(500, Math.round((credit.balance || 0) * 0.05));
       dispatch({ type: "ADD_PLANNED_EXPENSE", payload: {
+        id: Money.billId("cred", credit.id, thisMonthStr),
         particular: "Min pay · " + credit.name,
         amount: minPay,
         dueDate,

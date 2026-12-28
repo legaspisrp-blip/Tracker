@@ -1,0 +1,121 @@
+// ============================================================================
+// screens-payments.js — Monthly bills, grouped by the paycheck that covers them
+// ============================================================================
+(function () {
+  const h = React.createElement, F = React.Fragment, M = Money;
+
+  function BillModal({ bill, month, onClose }) {
+    const { state, actions } = useStore(), toast = useToast(), isNew = !bill;
+    const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: todayISO(), accountId: state.settings.lastAccount || "", every: false }
+      : { name: "", amount: "", dueDate: month + "-01", fundedBy: "", accountId: "", every: true, categoryId: "cat-other-exp" });
+    const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+    const sources = [{ value: "", label: "Not assigned" }, ...state.incomeSources.filter(s => !s.archived).map(s => ({ value: s.id, label: s.name }))];
+    const rule = bill && (bill.type === "rec" ? "recurring" : bill.type === "debt" ? "debts" : null);
+    const valid = () => f.name.trim() && +f.amount > 0 && f.dueDate || (toast("Add a name, an amount and a due date.", "error"), false);
+    const save = () => {
+      if (!valid()) return;
+      if (isNew) {
+        const base = { particular: f.name.trim(), amount: +f.amount, categoryId: f.categoryId, fundedBy: f.fundedBy || null };
+        if (f.every) actions.addRecurring({ ...base, kind: "expense", frequency: "monthly", dueDay: +f.dueDate.slice(8), startMonth: f.dueDate.slice(0, 7), accountId: null });
+        else actions.addPlannedExpense({ ...base, dueDate: f.dueDate, custom: true, note: "" });
+      } else {
+        const patch = { dueDate: f.dueDate, fundedBy: f.fundedBy };
+        if (+f.amount !== bill.amount) { patch.amount = +f.amount; patch.custom = true; }
+        actions.setBill(bill, patch);
+        if (f.every && bill.type === "rec") actions.updateRecurring(bill.refId, { amount: +f.amount, fundedBy: f.fundedBy || null, dueDay: +f.dueDate.slice(8) });
+        if (f.every && bill.type === "debt") actions.updateDebt(bill.refId, { fundedBy: f.fundedBy || null, dueDay: +f.dueDate.slice(8) });
+      }
+      toast("Bill saved.", "success"); onClose();
+    };
+    const pay = () => {
+      if (!valid()) return;
+      actions.payBill({ ...bill, fundedBy: f.fundedBy }, { date: f.payDate, amount: +f.amount, accountId: f.accountId || null });
+      if (f.accountId) actions.setSetting("lastAccount", f.accountId);
+      toast(bill.name + " paid.", "success"); onClose();
+    };
+    if (bill && bill.paid) return h(Modal, { open: true, onClose, title: bill.name, width: 420, footer: h(F, null, h(Button, { danger: true, onClick: () => { actions.unpayBill(bill.id); toast("Payment removed."); onClose(); } }, "Undo payment"), h(Button, { variant: "primary", onClick: onClose }, "Close")) },
+      h("div", { style: { fontSize: 13, lineHeight: 1.7 } }, "Paid ", h("strong", { className: "lx-num" }, fmtMoney(bill.actual, { dec: 2 })), ". Planned ", h("span", { className: "lx-num" }, fmtMoney(bill.amount, { dec: 2 })), ". Undoing puts the money back in its account and the bill back to unpaid."));
+    return h(Modal, { open: true, onClose, title: isNew ? "Add bill" : bill.name, width: 560,
+      footer: h(F, null, !isNew && h(Button, { onClick: () => { actions.setBill(bill, { status: bill.skipped ? "pending" : "skipped" }); onClose(); }, style: { marginRight: "auto" } }, bill.skipped ? "Bring back" : "Skip this month"),
+        h(Button, { onClick: save }, isNew ? "Add bill" : "Save changes"), !isNew && !bill.skipped && h(Button, { variant: "primary", onClick: pay }, "Pay " + fmtMoney(+f.amount || 0))) },
+      h("div", { className: "lx-form" },
+        isNew && h("div", { className: "wide" }, h(Field, { label: "Bill" }, h(Input, { value: f.name, onChange: v => set("name", v), autoFocus: true }))),
+        h(Field, { label: "Amount (₱)" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: v => set("amount", v) })),
+        h(Field, { label: "Due" }, h(Input, { type: "date", value: f.dueDate, onChange: v => set("dueDate", v) })),
+        h(Field, { label: "Paycheck that covers it" }, h(Select, { value: f.fundedBy, onChange: v => set("fundedBy", v), options: sources })),
+        isNew ? h(Field, { label: "Category" }, h(Select, { value: f.categoryId, onChange: v => set("categoryId", v), options: state.categories.filter(c => c.kind === "expense").map(c => ({ value: c.id, label: c.name })) }))
+          : h(F, null, h(Field, { label: "Date paid" }, h(Input, { type: "date", value: f.payDate, onChange: v => set("payDate", v) })), h(Field, { label: "Paid from" }, h(Select, { value: f.accountId, onChange: v => set("accountId", v), options: accountOptions(state) }))),
+        (isNew || rule) && h("label", { className: "wide lx-row lx-small" }, h("input", { type: "checkbox", checked: f.every, onChange: e => set("every", e.target.checked) }), isNew ? "Repeat every month" : bill.type === "debt" ? "Use this due day and paycheck every month" : "Use these details every month")));
+  }
+
+  function LoanRow({ debt }) {
+    const { actions } = useStore(), today = todayISO(), saved = debt.multiplier || 1;
+    const [x, setX] = useState(saved);
+    useEffect(() => setX(saved), [saved]);
+    const rem = M.debtRemaining(debt), now = M.debtPayoff(debt, x, today), slow = M.debtPayoff(debt, 1, today);
+    const total = (debt.monthlyPayment || 0) * (debt.totalMonths || 0), pct = total ? 1 - rem / total : 0;
+    const max = Math.max(5, Math.ceil(saved)), commit = () => x !== saved && actions.updateDebt(debt.id, { multiplier: x });
+    const sooner = now && slow ? slow.payments - now.payments : 0;
+    return h("div", { className: "lx-line", style: { display: "block", padding: "14px 16px" } },
+      h("div", { className: "lx-row", style: { justifyContent: "space-between" } }, h("strong", { className: "lx-cut" }, debt.name), h("span", { className: "lx-num" }, fmtMoney(rem) + " left")),
+      h("div", { className: "lx-meter", style: { height: 6 }, title: Math.round(pct * 100) + "% paid" }, h("i", { style: { width: pct * 100 + "%", background: "var(--up)" } })),
+      h("div", { className: "lx-row", style: { marginTop: 10 } },
+        h("input", { type: "range", min: 1, max, step: 0.5, value: x, "aria-label": debt.name + " payment, times the installment", "aria-valuetext": x + " times, " + fmtMoney(debt.monthlyPayment * x) + " a month", onChange: e => setX(+e.target.value), onPointerUp: commit, onKeyUp: commit, onBlur: commit }),
+        h("span", { className: "lx-num", style: { width: 38, textAlign: "right", fontWeight: 600 } }, x + "×")),
+      h("div", { className: "lx-small lx-muted" }, h("span", { className: "lx-num" }, fmtMoney(Math.min(rem, debt.monthlyPayment * x))), " a month", now && [" · done ", h("strong", { key: 1, style: { color: "var(--text)" } }, monthLabel(now.month))], sooner > 0 && " · " + sooner + (sooner === 1 ? " month" : " months") + " sooner than 1×"));
+  }
+
+  function PaymentsScreen({ focusMonth }) {
+    const { state, actions } = useStore(), toast = useToast(), today = todayISO();
+    const [month, setMonth] = useState(() => focusMonth || (today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
+    const [open, setOpen] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
+    const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
+    const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
+    const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : 0);
+    const loans = state.debts.filter(d => d.status === "active");
+
+    const toggle = b => {
+      if (b.paid) { actions.unpayBill(b.id); toast(b.name + " back to unpaid."); }
+      else { actions.payBill(b, { date: today, amount: b.amount, accountId: state.settings.lastAccount || null }); toast(b.name + " paid " + fmtMoney(b.amount) + ". Untick to undo.", "success"); }
+    };
+    const drop = env => {
+      const b = drag; setDrag(null); setOver(null);
+      if (!b || (b.fundedBy || "none") === env.id) return;
+      actions.setBill(b, { fundedBy: env.source ? env.source.id : "" });
+      toast(b.name + " moved to " + (env.source ? env.source.name : "not assigned") + " for this month.", "success");
+    };
+    const envelope = (e, half) => {
+      const id = half + e.id, short = e.free < 0 && e.source, base = Math.max(e.expected, e.assigned, 1);
+      return h("article", { key: id, className: "lx-env" + (over === id ? " over" : ""),
+        onDragOver: ev => { if (drag) { ev.preventDefault(); setOver(id); } }, onDragLeave: ev => { if (!ev.currentTarget.contains(ev.relatedTarget)) setOver(null); }, onDrop: ev => { ev.preventDefault(); drop(e); } },
+        h("header", null,
+          h("div", { className: "lx-row" }, h("span", { className: "lx-dot", style: { background: e.source ? e.source.color : "var(--faint)" } }),
+            h("strong", { className: "lx-grow lx-cut", style: { fontSize: 13.5 } }, e.source ? e.source.name : "Not assigned"),
+            e.source && h("span", { className: "lx-num", style: { fontSize: 13, fontWeight: 600, color: short ? "var(--down)" : "var(--text)" } }, short ? fmtMoney(-e.free) + " short" : fmtMoney(e.free) + " free")),
+          e.source && h("div", { className: "lx-meter", "aria-hidden": true }, h("i", { style: { width: e.paid / base * 100 + "%", background: "var(--up)" } }), h("i", { style: { width: Math.min(e.assigned, Math.max(e.expected, e.paid)) / base * 100 - e.paid / base * 100 + "%", background: "var(--border-hi)" } }), short && h("i", { style: { width: -e.free / base * 100 + "%", background: "var(--down)" } })),
+          h("div", { className: "lx-small lx-muted", style: { marginTop: 6 } }, e.source ? [fmtMoney(e.assigned), " in bills from ", fmtMoney(e.expected), e.received ? " (received " + fmtMoney(e.received) + ")" : " expected"] : "Drag a bill onto a paycheck, or open it to choose one.")),
+        e.bills.map(b => h("div", { key: b.id, className: "lx-bill" + (b.paid ? " done" : b.skipped ? " skip" : "") + (drag && drag.id === b.id ? " drag" : ""), draggable: !b.paid, onDragStart: ev => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", b.id); setDrag(b); }, onDragEnd: () => { setDrag(null); setOver(null); } },
+          b.skipped ? h("span", { style: { width: 24 } }) : h(Tick, { on: b.paid, onClick: () => toggle(b), label: b.paid ? "Undo payment of " + b.name : "Mark " + b.name + " paid" }),
+          h("button", { type: "button", className: "lx-linkbtn lx-grow lx-cut lx-name", onClick: () => setOpen(b) }, b.name, b.accountLabel && h("span", { className: "lx-muted lx-small" }, "  " + b.accountLabel)),
+          !b.paid && !b.skipped && b.dueDate < today && h(Chip, { tone: "down" }, "late"),
+          h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.amount)))));
+    };
+
+    return h("div", { className: "lx" },
+      h("section", { className: "lx-card lx-pad" },
+        h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
+          h("div", null, h("div", { className: "lx-small lx-muted" }, "Left to pay"), h("div", { className: "lx-big" }, fmtMoney(total - paid)), h("div", { className: "lx-small lx-muted lx-num" }, fmtMoney(paid) + " paid of " + fmtMoney(total))),
+          h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: monthLabel(month), onPrev: () => setMonth(m => M.shiftMonth(m, -1)), onNext: () => setMonth(m => M.shiftMonth(m, 1)), onToday: () => setMonth(today.slice(0, 7)) }), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setOpen("new") }, "Add bill"))),
+        h("div", { className: "lx-meter", style: { height: 10, marginTop: 14 }, role: "progressbar", "aria-label": "Bills paid", "aria-valuenow": Math.round(total ? paid / total * 100 : 0), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: { width: (total ? paid / total * 100 : 0) + "%", background: "var(--up)" } }))),
+      !bills.length && !state.incomeSources.length ? h("div", { className: "lx-card" }, h(Empty, { icon: ICONS.expenses, title: "No bills for " + monthLabel(month), body: "Add your monthly bills, or load your 2027 plan file to bring in everything from your sheet.", padding: 50, action: h(ImportPlanButton, null) }))
+        : h("div", { className: "lx-split" },
+          h("div", { className: "lx-two" }, halves.map(x => h("div", { key: x.half, style: { display: "flex", flexDirection: "column", gap: 10 } },
+            h("div", null, h("h2", { className: "lx-h" }, "Due the " + (x.half === 1 ? "1st" : "15th")), h("div", { className: "lx-small lx-muted" }, "From paydays " + fmtDate(x.from) + " – " + fmtDate(x.to) + " · ", h("span", { style: { color: x.expected < x.assigned ? "var(--down)" : "inherit" } }, fmtMoney(x.expected - x.assigned) + " left over"))),
+            x.envelopes.map(e => envelope(e, x.half))))),
+          h("section", { className: "lx-card" },
+            h("div", { className: "lx-pad", style: { borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "Loan payoff"), h("div", { className: "lx-small lx-muted" }, "Slide to pay more each month and see when it ends.")),
+            loans.length ? loans.map(d => h(LoanRow, { key: d.id, debt: d })) : h(Empty, { title: "No active loans", padding: 30 }))),
+      open && h(BillModal, { bill: open === "new" ? null : open, month, onClose: () => setOpen(null) }));
+  }
+  Object.assign(window, { PaymentsScreen });
+})();

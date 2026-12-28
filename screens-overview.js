@@ -59,7 +59,7 @@ function OverviewScreen({
       }, "Add cash account"), /*#__PURE__*/React.createElement(Button, {
         icon: ICONS.plus,
         onClick: openAddTx
-      }, "Log transaction"))
+      }, "Log transaction"), React.createElement(ImportPlanButton, null))
     })));
   }
   const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
@@ -70,7 +70,7 @@ function OverviewScreen({
       gap: 12,
       padding: 14
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, React.createElement(NeedsAttention, { setActive }), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "grid",
       gridTemplateColumns: "repeat(5, 1fr)",
@@ -208,7 +208,7 @@ function OverviewScreen({
       width: 1.4
     }]
   }))), /*#__PURE__*/React.createElement(Panel, {
-    title: `Upcoming · next ${computed.upcoming.length} bills`,
+    title: `Upcoming bills`,
     action: /*#__PURE__*/React.createElement(Button, {
       size: "sm",
       onClick: () => setActive("calendar")
