@@ -45,7 +45,7 @@
       busy.current = true;
       emailDigest(state, list).then(() => actions.setSetting("reminders", { ...cfg, lastEmail: today }), e => console.warn("Reminder email failed", e));
     }, [list, sync.phase, cfg.emailDaily]); // eslint-disable-line
-    useEffect(() => { if (sync.phase === "synced") Files.flush(state.invoices, (it, file) => actions.saveItem("invoices", { id: it.id, file })); }, [sync.phase === "synced"]); // eslint-disable-line
+    useEffect(() => { if (sync.phase === "synced") for (const k of ["invoices", "receipts"]) Files.flush(state[k] || [], (it, file) => actions.saveItem(k, { id: it.id, file })); }, [sync.phase === "synced"]); // eslint-disable-line
     return null;
   }
 
@@ -122,7 +122,7 @@
       plan && h(Modal, { open: true, width: 600, onClose: () => setPlan(null), title: "Load " + (plan.name || "plan"), footer: h(F, null, h(Button, { variant: "ghost", onClick: () => setPlan(null) }, "Cancel"), has ? h(F, null, h(Button, { onClick: () => run("replace") }, "Keep my records"), h(Button, { variant: "primary", disabled: !ready, onClick: () => run("fresh") }, "Clear and start fresh")) : h(Button, { variant: "primary", onClick: () => run("replace") }, "Load plan")) },
         h("div", { style: { fontSize: 14, lineHeight: 1.6, textAlign: "left" } }, "Brings in ", plan.incomeSources.length, " income sources, ", plan.recurring.length, " monthly bills, ", plan.debts.length, " loans and ", plan.goals.length, " savings goals.",
           has && h(F, null,
-            h("p", null, h("strong", null, "Clear and start fresh"), " removes everything recorded now, on every device: ", [n(state.transactions.length, "transaction", "transactions"), n(state.debts.length, "loan", "loans"), n(state.creditAccounts.length, "credit account", "credit accounts"), n(state.cashAccounts.length, "cash account", "cash accounts"), n(state.invoices.length, "invoice", "invoices")].join(", "), ", plus bills, budgets and goals. A backup downloads first. Your settings and invoice details stay."),
+            h("p", null, h("strong", null, "Clear and start fresh"), " removes everything recorded now, on every device: ", [n(state.transactions.length, "transaction", "transactions"), n(state.debts.length, "loan", "loans"), n(state.creditAccounts.length, "credit account", "credit accounts"), n(state.cashAccounts.length, "cash account", "cash accounts"), n(state.invoices.length, "invoice", "invoices"), n((state.receipts || []).length, "receipt", "receipts")].join(", "), ", plus bills, budgets and goals. A backup downloads first. Your settings and invoice details stay."),
             h("p", null, h("strong", null, "Keep my records"), " only swaps your monthly bills and loans for the ones in the file."),
             !ready && h("div", { className: "lx-note bad" }, "Waiting for this laptop to sync, so the backup includes everything. If it stays stuck, tap the sync button at the top.")))));
   }

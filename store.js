@@ -32,7 +32,7 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
-  incomeSources: [], payLog: {}, invoices: [],
+  incomeSources: [], payLog: {}, receipts: [], invoices: [],
   business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
   tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0

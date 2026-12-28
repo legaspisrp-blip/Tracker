@@ -4,16 +4,22 @@
 (function () {
   const h = React.createElement, F = React.Fragment, M = Money;
 
-  function BillModal({ bill, month, onClose }) {
-    const { state, actions } = useStore(), toast = useToast(), isNew = !bill;
+  function BillModal({ bill, month, file, onClose }) {
+    const { state, actions } = useStore(), toast = useToast(), isNew = !bill, [saving, setSaving] = useState(false);
     const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: todayISO(), accountId: state.settings.lastAccount || "", every: false }
       : { name: "", amount: "", dueDate: month + "-01", fundedBy: "", accountId: "", every: true, categoryId: "cat-other-exp" });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+    const rc = useReceipt(bill || {}, bill ? bill.paid ? bill.actual : bill.amount : 0, file);
+    // Saves the receipt first, so a failure leaves the bill as it was and the dialog open.
+    const withReceipt = then => async () => {
+      if (rc.d) { setSaving(true); try { await rc.save(); } catch (e) { toast("Couldn't save the receipt: " + e.message, "error"); setSaving(false); return; } }
+      then();
+    };
     const sources = [{ value: "", label: "Not assigned" }, ...state.incomeSources.filter(s => !s.archived).map(s => ({ value: s.id, label: s.name }))];
     const rule = bill && (bill.type === "rec" ? "recurring" : bill.type === "debt" ? "debts" : null);
     const valid = () => f.name.trim() && +f.amount > 0 && f.dueDate || (toast("Add a name, an amount and a due date.", "error"), false);
-    const save = () => {
-      if (!valid()) return;
+    const save = () => { if (valid()) withReceipt(saveBill)(); }, pay = () => { if (valid()) withReceipt(payBill)(); };
+    const saveBill = () => {
       if (isNew) {
         const base = { particular: f.name.trim(), amount: +f.amount, categoryId: f.categoryId, fundedBy: f.fundedBy || null };
         if (f.every) actions.addRecurring({ ...base, kind: "expense", frequency: "monthly", dueDay: +f.dueDate.slice(8), startMonth: f.dueDate.slice(0, 7), accountId: null });
@@ -27,17 +33,18 @@
       }
       toast("Bill saved.", "success"); onClose();
     };
-    const pay = () => {
-      if (!valid()) return;
+    const payBill = () => {
       actions.payBill({ ...bill, fundedBy: f.fundedBy }, { date: f.payDate, amount: +f.amount, accountId: f.accountId || null });
       if (f.accountId) actions.setSetting("lastAccount", f.accountId);
       toast(bill.name + " paid.", "success"); onClose();
     };
-    if (bill && bill.paid) return h(Modal, { open: true, onClose, title: bill.name, width: 420, footer: h(F, null, h(Button, { danger: true, onClick: () => { actions.unpayBill(bill.id); toast("Payment removed."); onClose(); } }, "Undo payment"), h(Button, { variant: "primary", onClick: onClose }, "Close")) },
-      h("div", { style: { fontSize: 13, lineHeight: 1.7 } }, "Paid ", h("strong", { className: "lx-num" }, fmtMoney(bill.actual, { dec: 2 })), ". Planned ", h("span", { className: "lx-num" }, fmtMoney(bill.amount, { dec: 2 })), ". Undoing puts the money back in its account and the bill back to unpaid."));
+    const tx = bill && state.transactions.find(t => t.plannedExpenseId === bill.id);
+    if (bill && bill.paid) return h(Modal, { open: true, onClose, title: bill.name, width: 520, footer: h(F, null, h(Button, { danger: true, style: { marginRight: "auto" }, onClick: () => { actions.unpayBill(bill.id); toast("Payment removed."); onClose(); } }, "Undo payment"), rc.d ? h(Button, { variant: "primary", disabled: rc.busy || saving, onClick: withReceipt(() => { toast("Receipt saved.", "success"); rc.clear(); setSaving(false); }) }, saving ? "Saving…" : "Save receipt") : h(Button, { variant: "primary", onClick: onClose }, "Close")) },
+      h("div", { style: { display: "flex", flexDirection: "column", gap: 18 } }, h("div", { style: { fontSize: 13.5, lineHeight: 1.6 } }, "Paid ", h("strong", { className: "lx-num" }, fmtMoney(bill.actual, { dec: 2 })), ". Planned ", h("span", { className: "lx-num" }, fmtMoney(bill.amount, { dec: 2 })), ". Undoing puts the money back in its account and the bill back to unpaid."),
+        h(ReceiptBox, { bill, rc, tx, paid: bill.actual, useLabel: "Change the payment to match", onUse: tx && (amount => { actions.updateTransaction(tx.id, { amount }); toast("Payment changed to " + fmtMoney(amount, { dec: 2 }) + ".", "success"); }) })));
     return h(Modal, { open: true, onClose, title: isNew ? "Add bill" : bill.name, width: 560,
       footer: h(F, null, !isNew && h(Button, { onClick: () => { actions.setBill(bill, { status: bill.skipped ? "pending" : "skipped" }); onClose(); }, style: { marginRight: "auto" } }, bill.skipped ? "Bring back" : "Skip this month"),
-        h(Button, { onClick: save }, isNew ? "Add bill" : "Save changes"), !isNew && !bill.skipped && h(Button, { variant: "primary", onClick: pay }, "Pay " + fmtMoney(+f.amount || 0))) },
+        h(Button, { onClick: save, disabled: rc.busy || saving }, isNew ? "Add bill" : "Save changes"), !isNew && !bill.skipped && h(Button, { variant: "primary", onClick: pay, disabled: rc.busy || saving }, saving ? "Saving…" : "Pay " + fmtMoney(+f.amount || 0))) },
       h("div", { className: "lx-form" },
         isNew && h("div", { className: "wide" }, h(Field, { label: "Bill" }, h(Input, { value: f.name, onChange: v => set("name", v), autoFocus: true }))),
         h(Field, { label: "Amount (₱)" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: v => set("amount", v) })),
@@ -45,7 +52,8 @@
         h(Field, { label: "Paycheck that covers it" }, h(Select, { value: f.fundedBy, onChange: v => set("fundedBy", v), options: sources })),
         isNew ? h(Field, { label: "Category" }, h(Select, { value: f.categoryId, onChange: v => set("categoryId", v), options: state.categories.filter(c => c.kind === "expense").map(c => ({ value: c.id, label: c.name })) }))
           : h(F, null, h(Field, { label: "Date paid" }, h(Input, { type: "date", value: f.payDate, onChange: v => set("payDate", v) })), h(Field, { label: "Paid from" }, h(Select, { value: f.accountId, onChange: v => set("accountId", v), options: accountOptions(state) }))),
-        (isNew || rule) && h("label", { className: "wide lx-row lx-small" }, h("input", { type: "checkbox", checked: f.every, onChange: e => set("every", e.target.checked) }), isNew ? "Repeat every month" : bill.type === "debt" ? "Use this due day and paycheck every month" : "Use these details every month")));
+        (isNew || rule) && h("label", { className: "wide lx-row lx-small" }, h("input", { type: "checkbox", checked: f.every, onChange: e => set("every", e.target.checked) }), isNew ? "Repeat every month" : bill.type === "debt" ? "Use this due day and paycheck every month" : "Use these details every month"),
+        !isNew && !bill.skipped && h("div", { className: "wide" }, h(ReceiptBox, { bill, rc, paid: +f.amount || 0, useLabel: "Use the receipt's amount and date", onUse: (amount, date) => setF(x => ({ ...x, amount, payDate: date || x.payDate, every: false })) }))));
   }
 
   function LoanRow({ debt, onPace }) {
@@ -68,10 +76,11 @@
   function PaymentsScreen({ focusMonth }) {
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
     const [month, setMonth] = useState(() => focusMonth || (today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
-    const [open, setOpen] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
+    const [open, setOpen] = useState(null), [fileOver, setFileOver] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
     const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
     const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
     const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : 0);
+    const paidBills = live.filter(b => b.paid), opened = open && open !== "new" ? bills.find(b => b.id === open.id) : null;
     const loans = state.debts.filter(d => d.status === "active");
 
     const [pace, setPace] = useState({}), late = live.some(b => !b.paid && b.dueDate < today), done = total > 0 && paid >= total;
@@ -95,17 +104,20 @@
             e.source && h("span", { className: "lx-num", style: { fontSize: 13, fontWeight: 600, color: short ? "var(--down)" : "var(--text)" } }, short ? fmtMoney(-e.free) + " short" : fmtMoney(e.free) + " free")),
           e.source && h("div", { className: "lx-meter", "aria-hidden": true }, h("i", { style: { width: e.paid / base * 100 + "%", background: "var(--up)" } }), h("i", { style: { width: Math.min(e.assigned, Math.max(e.expected, e.paid)) / base * 100 - e.paid / base * 100 + "%", background: "var(--border-hi)" } }), short && h("i", { style: { width: -e.free / base * 100 + "%", background: "var(--down)" } })),
           h("div", { className: "lx-small lx-muted", style: { marginTop: 6 } }, e.source ? [fmtMoney(e.assigned), " in bills from ", fmtMoney(e.expected), e.received ? " (received " + fmtMoney(e.received) + ")" : " expected"] : "Drag a bill onto a paycheck, or open it to choose one.")),
-        e.bills.map(b => h("div", { key: b.id, className: "lx-bill" + (b.paid ? " done" : b.skipped ? " skip" : "") + (drag && drag.id === b.id ? " drag" : ""), draggable: !b.paid, onDragStart: ev => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", b.id); setDrag(b); }, onDragEnd: () => { setDrag(null); setOver(null); } },
+        e.bills.map(b => h("div", { key: b.id, className: "lx-bill" + (b.paid ? " done" : b.skipped ? " skip" : "") + (drag && drag.id === b.id ? " drag" : "") + (fileOver === b.id ? " file" : ""),
+          onDragOver: ev => { if (!drag && !b.skipped && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); setFileOver(b.id); } }, onDragLeave: ev => { if (!ev.currentTarget.contains(ev.relatedTarget)) setFileOver(null); }, onDrop: ev => { if (fileOver !== b.id) return; ev.preventDefault(); ev.stopPropagation(); setFileOver(null); setOpen({ id: b.id, file: ev.dataTransfer.files[0] }); },
+          draggable: !b.paid, onDragStart: ev => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", b.id); setDrag(b); }, onDragEnd: () => { setDrag(null); setOver(null); } },
           b.skipped ? h("span", { style: { width: 24 } }) : h(Tick, { on: b.paid, onClick: e => toggle(b, e.currentTarget), label: b.paid ? "Undo payment of " + b.name : "Mark " + b.name + " paid" }),
-          h("button", { type: "button", className: "lx-linkbtn lx-grow lx-cut lx-name", onClick: () => setOpen(b) }, b.name, b.accountLabel && h("span", { className: "lx-muted lx-small" }, "  " + b.accountLabel)),
+          h("button", { type: "button", className: "lx-linkbtn lx-grow lx-cut lx-name", onClick: () => setOpen({ id: b.id }) }, b.name, b.accountLabel && h("span", { className: "lx-muted lx-small" }, "  " + b.accountLabel)),
           !b.paid && !b.skipped && b.dueDate < today && h(Chip, { tone: "down" }, "late"),
+          b.paid && (n => h("button", { type: "button", className: "lx-linkbtn rcpt-i" + (n ? " on" : ""), title: n ? "Receipt saved" : "Add receipt", "aria-label": (n ? "See receipt for " : "Add receipt for ") + b.name, onClick: () => setOpen({ id: b.id }) }, h(Glyph, { d: "M3.5 2V14L5 13L6.5 14L8 13L9.5 14L11 13L12.5 14V2Z M6 5.5H10 M6 8.5H10", size: 16 })))(receiptsFor(state, b.id).length),
           h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.amount)))));
     };
 
     return h("div", { className: "lx" },
       h("section", { className: "lx-card lx-pad" },
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
-          h("div", { className: "lx-row", style: { gap: 20 } }, h(Wallet, { size: 118, mood: late ? "worried" : "happy" }), h("div", null, h("div", { className: "lx-small lx-muted" }, done ? "All paid" : "Left to pay"), h("div", { className: "lx-big" }, h(Roll, { value: total - paid })), h("div", { className: "lx-small lx-muted lx-num" }, fmtMoney(paid) + " paid of " + fmtMoney(total)))),
+          h("div", { className: "lx-row", style: { gap: 20 } }, h(Wallet, { size: 118, mood: late ? "worried" : "happy" }), h("div", null, h("div", { className: "lx-small lx-muted" }, done ? "All paid" : "Left to pay"), h("div", { className: "lx-big" }, h(Roll, { value: total - paid })), h("div", { className: "lx-small lx-muted lx-num" }, fmtMoney(paid) + " paid of " + fmtMoney(total)), paidBills.length > 0 && h("div", { className: "lx-small lx-muted" }, "Receipts saved for " + paidBills.filter(b => receiptsFor(state, b.id).length).length + " of " + paidBills.length + " paid bills"))),
           h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: monthLabel(month), onPrev: () => setMonth(m => M.shiftMonth(m, -1)), onNext: () => setMonth(m => M.shiftMonth(m, 1)), onToday: () => setMonth(today.slice(0, 7)) }), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setOpen("new") }, "Add bill"))),
         h("div", { className: "lx-meter", style: { height: 10, marginTop: 14 }, role: "progressbar", "aria-label": "Bills paid", "aria-valuenow": Math.round(total ? paid / total * 100 : 0), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: { width: (total ? paid / total * 100 : 0) + "%", background: "var(--up)" } }))),
       !bills.length && !state.incomeSources.length ? h("div", { className: "lx-card" }, h(Empty, { icon: ICONS.expenses, title: "No bills for " + monthLabel(month), body: "Add your monthly bills, or load your 2027 plan file to bring in everything from your sheet.", padding: 50, action: h(ImportPlanButton, null) }))
@@ -117,7 +129,7 @@
             h("div", { className: "lx-pad", style: { borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "Loan payoff"), h("div", { className: "lx-small lx-muted" }, "Slide to pay more each month and see when it ends.")),
             loans.length > 0 && h("div", { className: "lx-pad" }, h(DebtCurve, { debts: loans, pace, height: 170 })),
             loans.length ? loans.map(d => h(LoanRow, { key: d.id, debt: d, onPace: x => setPace(p => ({ ...p, [d.id]: x })) })) : h(Empty, { title: "No active loans", padding: 30 }))),
-      open && h(BillModal, { bill: open === "new" ? null : open, month, onClose: () => setOpen(null) }));
+      (open === "new" || opened) && h(BillModal, { key: open.id || "new", bill: opened, file: open.file, month, onClose: () => setOpen(null) }));
   }
   Object.assign(window, { PaymentsScreen });
 })();

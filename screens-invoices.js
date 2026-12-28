@@ -30,14 +30,15 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
 <div class="pay">${biz.payTo ? `<div><small>Pay to</small>${nl(biz.payTo)}</div>` : "<div></div>"}${inv.notes ? `<div><small>Notes</small>${nl(inv.notes)}</div>` : ""}</div>
 </div></body></html>`;
   }
-  function printInvoice(inv, biz) {
+  const printInvoice = (inv, biz) => printPage(invoiceHTML(inv, biz));
+  function printPage(html) {
     const f = document.createElement("iframe");
     f.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
-    f.srcdoc = invoiceHTML(inv, biz);
+    f.srcdoc = html;
     f.onload = () => {
       // Browsers name the PDF after the page that opened the print dialog.
       const was = document.title, title = f.contentDocument.title;
-      document.title = title; f.contentWindow.focus(); f.contentWindow.print(); document.title = was;
+      document.title = title; f.contentWindow.focus(); f.contentWindow.print(); document.title = was; window.focus();
       setTimeout(() => f.remove(), 60000);
     };
     document.body.appendChild(f);
@@ -174,5 +175,5 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
       doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }),
       h(ConfirmDialog, { open: !!del, onClose: () => setDel(null), danger: true, title: "Delete invoice " + (del && del.number) + "?", body: "This can't be undone.", confirmLabel: "Delete invoice", onConfirm: () => { actions.deleteItem("invoices", del.id); toast("Invoice deleted.", "success"); } }));
   }
-  Object.assign(window, { InvoicesScreen, DocumentModal, BusinessFields, invoiceHTML, invoiceTotals: totals });
+  Object.assign(window, { printPage, InvoicesScreen, DocumentModal, BusinessFields, invoiceHTML, invoiceTotals: totals });
 })();
