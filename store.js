@@ -47,7 +47,7 @@ function reducer(state, action) {
     case "UPDATE_CATEGORY": return { ...state, categories: state.categories.map(c => c.id === action.id ? { ...c, ...action.patch } : c) };
     case "DELETE_CATEGORY": return { ...state, categories: state.categories.filter(c => c.id !== action.id) };
     case "ADD_CASH_ACCOUNT": return { ...state, cashAccounts: [...state.cashAccounts, { id: uid("acct"), balance: 0, ...action.payload }] };
-    case "UPDATE_CASH_ACCOUNT": return { ...state, cashAccounts: state.cashAccounts.map(a => a.id === action.id ? { ...a, ...action.patch } : a) };
+    case "UPDATE_CASH_ACCOUNT": return { ...state, cashAccounts: state.cashAccounts.map(a => a.id === action.id ? { ...a, ...action.patch } : a), savingsLog: renamePlace(state, action) };
     case "DELETE_CASH_ACCOUNT": return { ...state, cashAccounts: state.cashAccounts.filter(a => a.id !== action.id) };
     case "ADD_TRANSACTION": {
       const tx = { id: uid("tx"), createdAt: Date.now(), logger: state.session.role || "system", ...action.payload };
@@ -97,7 +97,14 @@ function reducer(state, action) {
     case "SAVE_SAVING": case "DELETE_SAVING": {
       const log = state.savingsLog || [], old = log.find(e => e.id === (action.entry ? action.entry.id : action.id)), next = action.entry;
       const shift = (goals, e, sign) => !e || e.kind === "move" ? goals : goals.map(g => g.id === e.goalId ? { ...g, saved: round2((g.saved || 0) + sign * (e.kind === "in" ? e.amount : -e.amount)) } : g);
-      return { ...state, goals: shift(shift(state.goals, old, -1), next, 1), savingsLog: !next ? log.filter(e => e !== old) : old ? log.map(e => e === old ? next : e) : [...log, next] };
+      return { ...state, goals: shift(shift(state.goals, old, -1), next, 1), cashAccounts: shiftAccounts(shiftAccounts(state.cashAccounts, old, -1), next, 1), savingsLog: !next ? log.filter(e => e !== old) : old ? log.map(e => e === old ? next : e) : [...log, next] };
+    }
+    // Entries logged before accounts were linked: add them to balances, or not.
+    case "LINK_SAVINGS": {
+      let accounts = state.cashAccounts;
+      const savingsLog = (state.savingsLog || []).map(e => { if (!Money.waitingSaving(state, e)) return e; const at = state.cashAccounts.find(a => a.name.toLowerCase() === (e.place || "").toLowerCase());
+        const n = { ...e, ...(action.add ? { acct: Money.savingDeltas(state, e) } : { acct: {}, already: e.kind === "move", accountId: at ? at.id : null }) }; accounts = shiftAccounts(accounts, n, 1); return n; });
+      return { ...state, savingsLog, cashAccounts: accounts };
     }
     case "DELETE_GOAL": return { ...state, goals: state.goals.filter(g => g.id !== action.id), savingsLog: (state.savingsLog || []).filter(e => e.goalId !== action.id) };
     case "ADD_RECURRING": return { ...state, recurring: [...state.recurring, { id: uid("rec"), lastGenerated: null, ...action.payload }] };
@@ -267,6 +274,17 @@ function chargeCreditAccount(credits, tx, direction) {
     return { ...c, balance: round2((c.balance || 0) + tx.amount * sign) };
   });
 }
+function shiftAccounts(accounts, entry, sign) {
+  const d = entry && entry.acct;
+  return d ? accounts.map(a => d[a.id] ? { ...a, balance: round2((a.balance || 0) + sign * d[a.id]) } : a) : accounts;
+}
+// Savings name the account they sit in, so a renamed account keeps its savings.
+function renamePlace(state, { id, patch }) {
+  const log = state.savingsLog || [], a = state.cashAccounts.find(x => x.id === id);
+  if (!a || !patch.name || patch.name === a.name) return log;
+  const fix = p => p && p.toLowerCase() === a.name.toLowerCase() ? patch.name : p;
+  return log.map(e => ({ ...e, place: fix(e.place), to: fix(e.to) }));
+}
 function applyTxToAccounts(accounts, tx, direction) {
   if (!tx.accountId) return accounts;
   const sign = direction === "apply" ? 1 : -1;
@@ -296,7 +314,8 @@ function computeStats(state, options) {
   const now = (options && options.now) || new Date();
   const year = now.getFullYear();
   const month = now.getMonth();
-  const cashOnHand = state.cashAccounts.reduce((s, a) => s + (a.balance || 0), 0);
+  const savingsOutside = Money.savingsOutside(state);
+  const cashOnHand = round2(state.cashAccounts.reduce((s, a) => s + (a.balance || 0), 0) + savingsOutside);
   const txs = state.transactions || [];
   const thisMonthTxs = txs.filter(t => sameMonth(t.date, year, month));
   const lastMonthTxs = txs.filter(t => sameMonth(t.date, lastMonthYear(year, month), lastMonth(month)));
@@ -338,7 +357,7 @@ function computeStats(state, options) {
   const upcoming = buildUpcoming(state, now);
   const health = computeHealth({ monthIncome, monthExpense, monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate });
   return {
-    now, year, month, cashOnHand, monthIncome, monthExpense, net, savingsRate,
+    now, year, month, cashOnHand, savingsOutside, monthIncome, monthExpense, net, savingsRate,
     lastMonthIncome, lastMonthExpense, incomeTrend, expenseTrend,
     activeDebts, monthlyDebtObligation, remainingPrincipal, totalPrincipal, paidPrincipal, debtPaidPct,
     totalCreditLimit, totalCreditUsed, creditUtilization,
@@ -434,6 +453,7 @@ function StoreProvider({ children }) {
     addGoal: p => dispatch({ type: "ADD_GOAL", payload: p }),
     updateGoal: (id, patch) => dispatch({ type: "UPDATE_GOAL", id, patch }),
     saveSaving: entry => dispatch({ type: "SAVE_SAVING", entry }),
+    linkSavings: add => dispatch({ type: "LINK_SAVINGS", add }),
     deleteSaving: id => dispatch({ type: "DELETE_SAVING", id }),
     deleteGoal: id => dispatch({ type: "DELETE_GOAL", id }),
     addRecurring: p => dispatch({ type: "ADD_RECURRING", payload: p }),

@@ -335,7 +335,43 @@
     return { text: lines.map(fold).join("\r\n") + "\r\n", count: ev.length };
   }
 
+  // --- Savings and the accounts that hold them (goals.js) ---
+  const savingEffect = e => e.kind === "in" ? e.amount : e.kind === "out" ? -e.amount : 0;
+  // goalId → Map(place → amount). Place "" is money saved before the log began.
+  function savingsPlacement(goals, log) {
+    const out = {};
+    for (const g of goals) {
+      const m = new Map(), add = (p, n) => m.set(p, r2((m.get(p) || 0) + n)), mine = log.filter(e => e.goalId === g.id);
+      add("", r2((g.saved || 0) - sum(mine, savingEffect)));
+      for (const e of mine) { if (e.kind === "in") add(e.place, e.amount); else add(e.place, -e.amount); if (e.kind === "move") add(e.to, e.amount); }
+      out[g.id] = m;
+    }
+    return out;
+  }
+  function savedByPlace(state) {
+    const all = new Map(), by = savingsPlacement(state.goals || [], state.savingsLog || []);
+    for (const id in by) for (const [p, n] of by[id]) all.set(p.toLowerCase(), r2((all.get(p.toLowerCase()) || 0) + n));
+    return all;
+  }
+  // Savings an account balance doesn't already hold, so nothing counts twice.
+  const savingsOutside = state => { const own = new Set(state.cashAccounts.map(a => a.name.toLowerCase())); return r2([...savedByPlace(state)].reduce((s, [p, n]) => s + (own.has(p) ? 0 : n), 0)); };
+  // What an entry from before accounts were linked would do to them.
+  function savingDeltas(state, e) {
+    const d = {}, put = (p, n) => { const a = p && state.cashAccounts.find(x => x.name.toLowerCase() === p.toLowerCase()); if (a) d[a.id] = r2((d[a.id] || 0) + n); };
+    put(e.place, e.kind === "in" ? e.amount : -e.amount); if (e.kind === "move") put(e.to, e.amount);
+    return d;
+  }
+  const waitingSaving = (state, e) => e.acct === undefined && Object.keys(savingDeltas(state, e)).length > 0;
+  function unlinkedSavings(state) {
+    const t = {};
+    for (const e of state.savingsLog || []) if (waitingSaving(state, e)) { const d = savingDeltas(state, e); for (const k in d) t[k] = r2((t[k] || 0) + d[k]); }
+    return t;
+  }
+  // The account paydays and bills use unless another is picked.
+  const defaultAccount = state => { const l = state.cashAccounts, a = l.find(x => x.id === state.settings.lastAccount) || l.find(x => x.kind === "bank") || l[0]; return a ? a.id : ""; };
+
   root.Money = {
+    savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
     periodsFor, billsFor, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,
     PH_TAX, graduatedTax, incomeTax, taxTotal, taxYear, REMINDER_DEFAULTS, reminders, digestText, icsFor

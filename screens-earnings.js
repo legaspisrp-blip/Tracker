@@ -25,7 +25,7 @@
   // --------------------------------------------------------------------------
   function ReceiveModal({ pay, onClose }) {
     const { state, actions } = useStore(), toast = useToast();
-    const [f, setF] = useState({ date: pay.payDate <= todayISO() ? pay.payDate : todayISO(), amount: pay.amount, withheld: "", accountId: state.settings.lastAccount || state.cashAccounts[0]?.id || "" });
+    const [f, setF] = useState({ date: pay.payDate <= todayISO() ? pay.payDate : todayISO(), amount: pay.amount, withheld: "", accountId: M.defaultAccount(state) });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
     const diff = (+f.amount || 0) + (+f.withheld || 0) - pay.amount;
     const save = () => {

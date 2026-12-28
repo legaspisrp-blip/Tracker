@@ -326,7 +326,7 @@ function Sidebar({
       color: "var(--faint)",
       fontFamily: "var(--font-mono)"
     }
-  }, "add accounts to start"))), /*#__PURE__*/React.createElement("div", {
+  }, state.cashAccounts.length ? "In your accounts and savings" : "Add accounts in Settings"))), /*#__PURE__*/React.createElement("div", {
     style: {
       padding: "0 22px 0 12px"
     }

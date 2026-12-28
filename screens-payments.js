@@ -6,7 +6,7 @@
 
   function BillModal({ bill, month, file, onClose }) {
     const { state, actions } = useStore(), toast = useToast(), isNew = !bill, [saving, setSaving] = useState(false);
-    const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: todayISO(), accountId: state.settings.lastAccount || "", every: false }
+    const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: todayISO(), accountId: M.defaultAccount(state), every: false }
       : { name: "", amount: "", dueDate: month + "-01", fundedBy: "", accountId: "", every: true, categoryId: "cat-other-exp" });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
     const rc = useReceipt(bill || {}, bill ? bill.paid ? bill.actual : bill.amount : 0, file);
@@ -86,7 +86,7 @@
     const [pace, setPace] = useState({}), late = live.some(b => !b.paid && b.dueDate < today), done = total > 0 && paid >= total;
     const toggle = (b, el) => {
       if (b.paid) { actions.unpayBill(b.id); toast(b.name + " back to unpaid."); }
-      else { actions.payBill(b, { date: today, amount: b.amount, accountId: state.settings.lastAccount || null }); toast(b.name + " paid " + fmtMoney(b.amount) + ". Untick to undo.", "success"); flyCoin(el); }
+      else { const from = state.cashAccounts.find(a => a.id === M.defaultAccount(state)); actions.payBill(b, { date: today, amount: b.amount, accountId: from ? from.id : null }); toast(b.name + " paid " + fmtMoney(b.amount) + (from ? " from " + from.name : "") + ". Untick to undo.", "success"); flyCoin(el); }
     };
     const drop = env => {
       const b = drag; setDrag(null); setOver(null);

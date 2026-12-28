@@ -616,7 +616,8 @@ function AccountForm({
       label: "Investment"
     }]
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "Starting balance (\u20B1)"
+    label: "Balance today (\u20B1)",
+    hint: "Include any savings kept here"
   }, /*#__PURE__*/React.createElement(Input, {
     type: "number",
     mono: true,

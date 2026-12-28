@@ -26,7 +26,9 @@ function CashCheckerScreen() {
   const totalLiabilities30 = C.upcoming.filter(u => u.daysOut <= 30).reduce((s, u) => s + u.amount, 0);
   const totalLiabilities14 = C.upcoming.filter(u => u.daysOut <= 14).reduce((s, u) => s + u.amount, 0);
   const surplus30 = C.cashOnHand - totalLiabilities30;
-  const safetyScore = Math.min(100, Math.round(C.cashOnHand / Math.max(1, C.dailyBurn * 90) * 100));
+  // Bills already due count as spending, so an unlogged month never looks safe.
+  const burn = Math.max(C.dailyBurn, totalLiabilities30 / 30);
+  const safetyScore = Math.max(0, Math.min(100, Math.round(C.cashOnHand / Math.max(1, burn * 90) * 100)));
   const tone = safetyScore >= 75 ? "var(--up)" : safetyScore >= 50 ? "var(--accent)" : safetyScore >= 30 ? "var(--warn)" : "var(--down)";
   const label = safetyScore >= 75 ? "Healthy" : safetyScore >= 50 ? "Adequate" : safetyScore >= 30 ? "Thin" : "At risk";
   return /*#__PURE__*/React.createElement("div", {
@@ -36,7 +38,7 @@ function CashCheckerScreen() {
       gap: 12,
       padding: 14
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(SavingsCheck, null), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "grid",
       gridTemplateColumns: "1.1fr 1.1fr 1fr",
@@ -306,63 +308,7 @@ function CashCheckerScreen() {
     label: "Surplus",
     value: (surplus30 >= 0 ? "+" : "−") + fmtMoney(Math.abs(surplus30)),
     color: surplus30 >= 0 ? "var(--up)" : "var(--down)"
-  })))), /*#__PURE__*/React.createElement(Panel, {
-    title: `Accounts · ${state.cashAccounts.length}`
-  }, state.cashAccounts.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
-    title: "No cash accounts",
-    body: "Add accounts in Settings to track balances.",
-    padding: 30
-  }) : /*#__PURE__*/React.createElement("table", {
-    style: {
-      width: "100%",
-      borderCollapse: "collapse",
-      fontSize: 13
-    }
-  }, /*#__PURE__*/React.createElement("tbody", null, state.cashAccounts.map(a => /*#__PURE__*/React.createElement("tr", {
-    key: a.id,
-    style: {
-      borderTop: "1px solid var(--border)"
-    }
-  }, /*#__PURE__*/React.createElement("td", {
-    style: cellStyle({
-      pad: "10px 14px",
-      weight: 600
-    })
-  }, a.name), /*#__PURE__*/React.createElement("td", {
-    style: cellStyle({
-      pad: "10px 14px",
-      color: "var(--muted)"
-    })
-  }, /*#__PURE__*/React.createElement(Chip, null, a.kind)), /*#__PURE__*/React.createElement("td", {
-    style: cellStyle({
-      pad: "10px 14px",
-      align: "right",
-      mono: true,
-      weight: 600
-    })
-  }, fmtMoney(a.balance, {
-    dec: 2
-  })))), /*#__PURE__*/React.createElement("tr", {
-    style: {
-      borderTop: "1px solid var(--border-hi)",
-      background: "var(--panel-alt)"
-    }
-  }, /*#__PURE__*/React.createElement("td", {
-    colSpan: 2,
-    style: cellStyle({
-      pad: "12px 14px",
-      weight: 700
-    })
-  }, "TOTAL"), /*#__PURE__*/React.createElement("td", {
-    style: cellStyle({
-      pad: "12px 14px",
-      align: "right",
-      mono: true,
-      weight: 700
-    })
-  }, fmtMoney(C.cashOnHand, {
-    dec: 2
-  }))))))));
+  })))), /*#__PURE__*/React.createElement(AccountsPanel, null)));
 }
 function KPIInline({
   label,
