@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Ledger recap</title>
+<!-- A HyperFrames composition. Inside Ledger it shows the real month, passed as
+     window.LEDGER_RECAP by the page around it. Opened alone it shows the sample below. -->
+<link rel="stylesheet" href="../vendor/fonts/fonts.css" />
+<link rel="stylesheet" href="../wallet.css" />
+<script src="../vendor/gsap.min.js"></script>
+<script src="../vendor/hyperframe.runtime.iife.js"></script>
+<script src="../wallet-art.js"></script>
+<style>
+  html, body { margin: 0; background: #14306f; overflow: hidden; }
+  #main { position: relative; width: 1280px; height: 720px; overflow: hidden; background: #14306f; color: #fff; font-family: "Baloo 2", sans-serif; }
+  .bg { position: absolute; inset: 0; clip-path: circle(0px at 960px 470px); }
+  #bg-in { background: #2f7de1; } #bg-out { background: #e8662a; } #bg-end { background: #0a6b47; }
+  .scene { position: absolute; left: 84px; top: 0; width: 620px; height: 720px; display: flex; flex-direction: column; justify-content: center; }
+  .scene h1 { margin: 0; font-size: 150px; line-height: .95; font-weight: 800; letter-spacing: -.03em; }
+  .scene p { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 600; }
+  .big { font-size: 118px; line-height: 1; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
+  .rows { margin-top: 28px; display: flex; flex-direction: column; gap: 10px; width: 560px; }
+  .row { display: flex; align-items: center; gap: 14px; background: #fff; color: #14224a; border-radius: 14px; padding: 8px 18px; font-size: 28px; font-weight: 600; }
+  .row i { width: 18px; height: 18px; border-radius: 6px; flex: none; } .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #paper { background: #fff; color: #14224a; margin-top: 24px; width: 560px; padding: 20px 28px 26px; border-radius: 6px 6px 0 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 95% 96%, 90% 100%, 85% 96%, 80% 100%, 75% 96%, 70% 100%, 65% 96%, 60% 100%, 55% 96%, 50% 100%, 45% 96%, 40% 100%, 35% 96%, 30% 100%, 25% 96%, 20% 100%, 15% 96%, 10% 100%, 5% 96%, 0 100%); }
+  .item { display: flex; justify-content: space-between; gap: 20px; font-size: 27px; font-weight: 600; padding: 6px 0; border-bottom: 2px dashed #d3dcec; } .item:last-child { border: 0; } .item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #track { width: 560px; height: 34px; border-radius: 17px; background: rgba(255, 255, 255, .25); margin-top: 28px; overflow: hidden; } #fill { height: 100%; width: 100%; background: #f6c445; border-radius: 17px; transform-origin: 0 50%; }
+  #hero { position: absolute; left: 740px; top: 250px; }
+  /* The timeline owns all movement here */
+  .wl *, .wl { animation: none !important; transition: none !important; }
+  .fly { position: absolute; left: 912px; top: 350px; width: 120px; height: 190px; border-radius: 12px; box-shadow: inset 0 0 0 7px rgba(255, 255, 255, .3); }
+  .fly b { position: absolute; left: 33px; top: 20px; width: 54px; height: 54px; border-radius: 50%; background: #fff; color: #14224a; display: grid; place-items: center; font-size: 32px; line-height: 1; }
+  .pop { position: absolute; left: 935px; top: 420px; width: 46px; height: 46px; border-radius: 50%; background: #f6c445; box-shadow: inset 0 0 0 5px #dca21e; }
+</style>
+</head>
+<body>
+<div id="main" data-composition-id="main" data-start="0" data-duration="13" data-width="1280" data-height="720">
+  <div class="bg" id="bg-in"></div><div class="bg" id="bg-out"></div><div class="bg" id="bg-end"></div>
+  <div id="flies"></div>
+  <div id="hero"></div>
+  <div id="pops"></div>
+  <section id="s1" class="scene clip" data-start="0" data-duration="2.7" data-track-index="1"><div><p id="year"></p><h1 id="month"></h1></div></section>
+  <section id="s2" class="scene clip" data-start="2.7" data-duration="3.5" data-track-index="1"><div><p>Came in</p><div class="big" id="n-in"></div><div class="rows" id="rows"></div></div></section>
+  <section id="s3" class="scene clip" data-start="6.2" data-duration="3.4" data-track-index="1"><div><p>Went out</p><div class="big" id="n-out"></div><div id="paper"></div></div></section>
+  <section id="s4" class="scene clip" data-start="9.6" data-duration="3.4" data-track-index="1"><div><p id="k-lead"></p><div class="big" id="n-kept"></div><div id="track"><div id="fill"></div></div><p id="k-note" style="margin-top:18px;font-size:32px"></p></div></section>
+</div>
+<script>
+(function () {
+  var d = { month: "January", year: "2027", in: 80000, out: 52000, sources: [{ name: "Client one", color: "#2f6fde", amount: 45000 }, { name: "Client two", color: "#8a4fd6", amount: 35000 }], spent: [{ name: "Loans", color: "#c62b3c", amount: 30000 }, { name: "Groceries", color: "#f2a600", amount: 14000 }, { name: "Utilities", color: "#00a888", amount: 8000 }] };
+  try { if (window.parent !== window && window.parent.LEDGER_RECAP) d = window.parent.LEDGER_RECAP; } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); }, peso = function (n) { return "₱" + Math.round(n).toLocaleString("en-US"); };
+  var el = function (tag, cls, parent) { var e = document.createElement(tag); if (cls) e.className = cls; parent.appendChild(e); return e; };
+  $("year").textContent = d.year; $("month").textContent = d.month; if (d.month.length > 7) $("month").style.fontSize = "122px";
+  var hero = $("hero"); hero.innerHTML = '<div class="wl" id="wl" data-mood="happy" style="width:440px;--s:1.375"><div class="wl-body"><div>' + WALLET_ART.back + "</div><div>" + WALLET_ART.front + "</div></div></div>";
+  d.sources.forEach(function (s) { var r = el("div", "row", $("rows")); el("i", "", r).style.background = s.color; el("span", "", r).textContent = s.name; el("b", "", r).textContent = peso(s.amount); });
+  d.spent.forEach(function (s) { var r = el("div", "item", $("paper")); el("span", "", r).textContent = s.name; el("b", "", r).textContent = peso(s.amount); });
+  if (!d.spent.length) $("paper").style.display = "none";
+  var kept = d.in - d.out, good = kept >= 0, part = d.in ? Math.max(0, kept / d.in) : 0;
+  $("k-lead").textContent = good ? "You kept" : "Spent past what came in by"; $("bg-end").style.background = good ? "#0a6b47" : "#8e2333"; $("track").style.display = good && d.in ? "" : "none";
+  $("k-note").textContent = good ? (d.in ? Math.round(part * 100) + "% of everything that came in" : "Nothing came in this month") : "Check which bills can wait";
+  // Banknotes sit between the wallet's back and front, so they really go in.
+  var body = hero.querySelector(".wl-body"), slot = document.createElement("div"); body.insertBefore(slot, body.lastChild);
+  var flies = d.sources.map(function (s, i) { var f = el("div", "fly", slot); f.style.cssText = "left:" + (110 + i * 24) + "px;top:70px;background:" + s.color; el("b", "", f).textContent = "₱"; return f; });
+  var pops = []; for (var i = 0; good && i < 14; i++) pops.push(el("div", "pop", $("pops")));
+
+  var tl = gsap.timeline({ paused: true }), wl = $("wl");
+  var count = function (id, to, at) { var o = { v: 0 }; $(id).textContent = peso(0); if (peso(to).length > 9) $(id).style.fontSize = "96px"; tl.to(o, { v: to, duration: 1.1, ease: "power3.out", onUpdate: function () { $(id).textContent = peso(o.v); } }, at); };
+  var hop = function (at, k) { tl.to(body, { y: -34 * (k || 1), rotation: -3, duration: .16, ease: "power2.out" }, at).to(body, { y: 0, rotation: 0, duration: .26, ease: "bounce.out" }, at + .16); };
+  tl.set(flies.concat(pops), { opacity: 0 }, 0);
+  // 1. the month
+  tl.fromTo("#month", { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: .5, ease: "back.out(1.6)" }, .15).fromTo("#year", { opacity: 0 }, { opacity: 1, duration: .3 }, .45);
+  tl.fromTo(hero, { y: -720, rotation: 14 }, { y: 0, rotation: 0, duration: .75, ease: "bounce.out" }, .5); hop(1.75, .8);
+  // 2. money in
+  tl.to("#bg-in", { clipPath: "circle(1250px at 960px 470px)", duration: .55, ease: "power2.inOut" }, 2.45); count("n-in", d.in, 2.9);
+  flies.forEach(function (f, i) { var at = 3.05 + i * .3; tl.set(f, { opacity: 1 }, at).fromTo(f, { x: -520, y: -260, rotation: -50 }, { x: 0, y: 0, rotation: (i - (flies.length - 1) / 2) * 7, duration: .5, ease: "power2.in" }, at); hop(at + .5, .45); });
+  tl.fromTo("#rows .row", { x: -60, opacity: 0 }, { x: 0, opacity: 1, duration: .35, stagger: .3, ease: "back.out(1.5)" }, 3.05);
+  // 3. money out
+  tl.to("#bg-out", { clipPath: "circle(1250px at 960px 470px)", duration: .55, ease: "power2.inOut" }, 5.95).set(wl, { attr: { "data-mood": "worried" } }, 6.3); count("n-out", d.out, 6.4);
+  var gone = flies.slice(0, Math.max(0, Math.round(flies.length * Math.min(1, d.in ? d.out / d.in : 1))));
+  tl.to(gone, { y: -560, x: -200, rotation: 60, opacity: 0, duration: .6, stagger: .18, ease: "power2.in" }, 6.6);
+  tl.fromTo("#paper", { scaleY: 0, transformOrigin: "50% 0%" }, { scaleY: 1, duration: 1.1, ease: "steps(9)" }, 6.7);
+  // 4. what is left
+  tl.to("#bg-end", { clipPath: "circle(1250px at 960px 470px)", duration: .55, ease: "power2.inOut" }, 9.35).set(wl, { attr: { "data-mood": good ? "party" : "worried" } }, 9.75); count("n-kept", Math.abs(kept), 9.85);
+  if (good) { tl.fromTo("#fill", { scaleX: 0 }, { scaleX: Math.max(.001, part), duration: 1, ease: "power3.out" }, 9.95); hop(9.8, 1.2); hop(10.5, 1); hop(11.6, .8); }
+  pops.forEach(function (p, i) { var a = -Math.PI * (.12 + .76 * i / (pops.length - 1)), r = 330 + (i * 137 % 170), at = 9.9 + (i % 5) * .07; tl.set(p, { opacity: 1 }, at).fromTo(p, { x: 0, y: 0, scale: .4 }, { x: Math.cos(a) * r * .9, y: Math.sin(a) * r, scale: 1, duration: .6, ease: "power2.out" }, at).to(p, { y: "+=700", duration: .9, ease: "power2.in" }, at + .6); });
+  tl.fromTo("#k-note", { opacity: 0 }, { opacity: 1, duration: .4 }, 10.7).to({}, { duration: .1 }, 12.9);
+  window.__timelines = window.__timelines || {}; window.__timelines.main = tl;
+})();
+</script>
+</body>
+</html>

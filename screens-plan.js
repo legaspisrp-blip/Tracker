@@ -237,7 +237,7 @@ function BudgetsScreen() {
       tone: pct > 1 ? "down" : pct > 0.85 ? "warn" : "up"
     }, fmtPct(pct, 0), " used"), b.note && /*#__PURE__*/React.createElement("span", {
       style: {
-        fontSize: 11,
+        fontSize: 12.5,
         color: "var(--muted)"
       }
     }, "\xB7 ", b.note)), /*#__PURE__*/React.createElement("div", {
@@ -251,7 +251,7 @@ function BudgetsScreen() {
     }, fmtMoney(b.spent)), /*#__PURE__*/React.createElement("span", {
       style: {
         color: "var(--muted)",
-        fontSize: 11
+        fontSize: 12.5
       }
     }, "/ ", fmtMoney(b.cap)), /*#__PURE__*/React.createElement(IconBtn, {
       icon: ICONS.edit,
@@ -271,7 +271,7 @@ function BudgetsScreen() {
       style: {
         display: "flex",
         justifyContent: "space-between",
-        fontSize: 10.5,
+        fontSize: 12,
         color: "var(--muted)",
         fontFamily: "var(--font-mono)"
       }
@@ -463,7 +463,7 @@ function ContributeGoalModal({
       padding: 10,
       background: "var(--panel-alt)",
       border: "1px solid var(--border)",
-      fontSize: 12,
+      fontSize: 13,
       borderRadius: "var(--radius)"
     }
   }, "Saved ", /*#__PURE__*/React.createElement(Num, {
@@ -567,7 +567,7 @@ function GoalsScreen() {
       }
     }, g.name), g.deadline && /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 10.5,
+        fontSize: 12,
         color: "var(--muted)",
         fontFamily: "var(--font-mono)",
         marginTop: 2
@@ -576,7 +576,7 @@ function GoalsScreen() {
       year: true
     })), g.note && /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 11,
+        fontSize: 12.5,
         color: "var(--muted)",
         marginTop: 2
       }
@@ -593,7 +593,7 @@ function GoalsScreen() {
       size: 20
     }, fmtMoney(g.saved || 0)), /*#__PURE__*/React.createElement("span", {
       style: {
-        fontSize: 11,
+        fontSize: 12.5,
         color: "var(--muted)",
         fontFamily: "var(--font-mono)"
       }
@@ -604,7 +604,7 @@ function GoalsScreen() {
       height: 6
     }), /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 10.5,
+        fontSize: 12,
         color: "var(--muted)",
         fontFamily: "var(--font-mono)"
       }
@@ -827,7 +827,7 @@ function RecurringForm({
       padding: 10,
       background: "var(--panel-alt)",
       border: "1px dashed var(--border)",
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       lineHeight: 1.5,
       borderRadius: "var(--radius)"
@@ -926,13 +926,13 @@ function RecurringScreen() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -981,7 +981,7 @@ function RecurringScreen() {
       })
     }, r.particular, r.note && /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 10,
+        fontSize: 12,
         color: "var(--faint)",
         fontWeight: 400
       }

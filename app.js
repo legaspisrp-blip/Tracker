@@ -106,7 +106,7 @@ function App() {
     React.createElement("main", { style: { flex: 1, display: "flex", flexDirection: "column", minWidth: 0 } },
       React.createElement(Topbar, { active, setActive, openAddTx: () => setShowAddTx(true), openNav: () => setNavOpen(true), session }),
       React.createElement(PageHeader, { active }),
-      React.createElement("div", { style: { flex: 1, overflow: "auto" } },
+      React.createElement("div", { className: "screen", style: { flex: 1, overflow: "auto" } },
         React.createElement(React.Fragment, null,
           active === "overview"      && React.createElement(OverviewScreen,    { setActive, openAddTx: () => setShowAddTx(true) }),
           active === "earnings"      && React.createElement(EarningsScreen,    { setActive }),

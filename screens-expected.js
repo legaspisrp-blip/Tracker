@@ -8,7 +8,7 @@
 function RealizeIncomeModal({ item, onClose }) {
   const { state, actions } = useStore();
   const toast = useToast();
-  const fxRate = state.settings.fxRate || 58.42;
+  const fxRate = useFx().rate;
   const isUSD = item.currency && item.currency.toUpperCase() === "USD";
   const [date, setDate] = useState(todayISO());
   const [amount, setAmount] = useState(String(item.amount));
@@ -29,7 +29,7 @@ function RealizeIncomeModal({ item, onClose }) {
     )
   },
     React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
-      React.createElement("div", { style: { padding: "10px 14px", background: "var(--panel-alt)", borderRadius: "var(--radius)", fontSize: 12, color: "var(--muted)" } },
+      React.createElement("div", { style: { padding: "10px 14px", background: "var(--panel-alt)", borderRadius: "var(--radius)", fontSize: 13, color: "var(--muted)" } },
         "Recording actual receipt for: ", React.createElement("strong", { style: { color: "var(--text)" } }, item.source)
       ),
       React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } },
@@ -51,10 +51,10 @@ function RealizeIncomeModal({ item, onClose }) {
         })
       ),
       isUSD && React.createElement("div", {
-        style: { fontSize: 11, color: "var(--muted)", padding: "6px 10px", border: "1px solid var(--border)", borderRadius: "var(--radius)" }
+        style: { fontSize: 12.5, color: "var(--muted)", padding: "6px 10px", border: "1px solid var(--border)", borderRadius: "var(--radius)" }
       }, "USD amount: $", Number(item.amount).toLocaleString("en-PH", { minimumFractionDigits: 2 }), " → ", fmtMoney(item.amount * fxRate, { dec: 2 }), " at rate ", fxRate),
       +amount !== item.amount && React.createElement("div", {
-        style: { fontSize: 11, color: "var(--warn)", padding: "6px 10px", border: "1px solid var(--warn)", borderRadius: "var(--radius)" }
+        style: { fontSize: 12.5, color: "var(--warn)", padding: "6px 10px", border: "1px solid var(--warn)", borderRadius: "var(--radius)" }
       }, "Variance: ", isUSD ? ("$" + Math.abs(+amount - item.amount).toFixed(2)) : fmtMoney(+amount - item.amount, { dec: 2 }), " from expected")
     )
   );
@@ -85,7 +85,7 @@ function CompleteExpenseModal({ item, onClose }) {
     )
   },
     React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
-      React.createElement("div", { style: { padding: "10px 14px", background: "var(--panel-alt)", borderRadius: "var(--radius)", fontSize: 12, color: "var(--muted)" } },
+      React.createElement("div", { style: { padding: "10px 14px", background: "var(--panel-alt)", borderRadius: "var(--radius)", fontSize: 13, color: "var(--muted)" } },
         "Recording actual payment for: ", React.createElement("strong", { style: { color: "var(--text)" } }, item.particular)
       ),
       React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } },
@@ -107,7 +107,7 @@ function CompleteExpenseModal({ item, onClose }) {
         })
       ),
       +amount !== item.amount && React.createElement("div", {
-        style: { fontSize: 11, color: "var(--warn)", padding: "6px 10px", border: "1px solid var(--warn)", borderRadius: "var(--radius)" }
+        style: { fontSize: 12.5, color: "var(--warn)", padding: "6px 10px", border: "1px solid var(--warn)", borderRadius: "var(--radius)" }
       }, "Variance: ", fmtMoney(+amount - item.amount, { dec: 2 }), " from planned ", fmtMoney(item.amount, { dec: 2 }))
     )
   );
@@ -258,7 +258,7 @@ function statusChip(status, dueDate) {
 // ---------------------------------------------------------------------------
 function ExpectedScreen() {
   const { state } = useStore();
-  const fxRate = state.settings.fxRate || 58.42;
+  const fxRate = useFx().rate;
   const toPHP = (amount, currency) => (currency && currency.toUpperCase() === "USD") ? (amount || 0) * fxRate : (amount || 0);
   const [tab, setTab] = useState("income");
   const [showIncomeForm, setShowIncomeForm] = useState(false);
@@ -316,7 +316,7 @@ function ExpectedScreen() {
           tabs.map(t => React.createElement("button", {
             key: t.id, type: "button",
             onClick: () => setTab(t.id),
-            style: { all: "unset", cursor: "pointer", padding: "4px 12px", fontSize: 11, fontWeight: 600,
+            style: { all: "unset", cursor: "pointer", padding: "4px 12px", fontSize: 12.5, fontWeight: 600,
               background: tab === t.id ? "var(--panel)" : "transparent",
               color: tab === t.id ? "var(--text)" : "var(--muted)", borderRadius: "var(--radius)" }
           }, t.label, " (", t.count, ")")
@@ -331,9 +331,9 @@ function ExpectedScreen() {
       tab === "income" && React.createElement("div", null,
         incomes.length === 0
           ? React.createElement(Empty, { icon: ICONS.income, title: "No expected income yet", body: "Add income you are expecting from clients, salary, or other sources.", padding: 50 })
-          : React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+          : React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
               React.createElement("thead", null,
-                React.createElement("tr", { style: { fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 } },
+                React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Source"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Expected date"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Confidence"),
@@ -358,7 +358,7 @@ function ExpectedScreen() {
                     e.currency === "USD"
                       ? React.createElement("div", null,
                           React.createElement("div", null, "$" + Number(e.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                          React.createElement("div", { style: { fontSize: 10, color: "var(--muted)" } }, fmtMoney(toPHP(e.amount, e.currency), { dec: 2 }))
+                          React.createElement("div", { style: { fontSize: 12, color: "var(--muted)" } }, fmtMoney(toPHP(e.amount, e.currency), { dec: 2 }))
                         )
                       : fmtMoney(e.amount, { dec: 2 })
                   ),
@@ -382,9 +382,9 @@ function ExpectedScreen() {
       tab === "expenses" && React.createElement("div", null,
         expenses.length === 0
           ? React.createElement(Empty, { icon: ICONS.expenses, title: "No planned expenses yet", body: "Add expenses you know are coming so you can track and mark them as paid.", padding: 50 })
-          : React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+          : React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
               React.createElement("thead", null,
-                React.createElement("tr", { style: { fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 } },
+                React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Particular"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Due date"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Category"),

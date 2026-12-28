@@ -162,7 +162,7 @@ function DebtForm({
       padding: 10,
       background: "var(--panel-alt)",
       border: "1px dashed var(--border)",
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       lineHeight: 1.5,
       borderRadius: "var(--radius)"
@@ -465,12 +465,12 @@ function DebtScreen() {
         all: "unset",
         cursor: "pointer",
         padding: "3px 8px",
-        fontSize: 10,
+        fontSize: 12,
         background: strategy === s ? "var(--panel)" : "transparent",
         color: strategy === s ? "var(--text)" : "var(--muted)",
         fontWeight: 600,
-        textTransform: "uppercase",
-        letterSpacing: "0.06em"
+        textTransform: "none",
+        letterSpacing: "0"
       }
     }, s))), /*#__PURE__*/React.createElement(Button, {
       icon: ICONS.plus,
@@ -481,13 +481,13 @@ function DebtScreen() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 11.5
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -540,7 +540,7 @@ function DebtScreen() {
       })
     }, d.name, d.note && /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 10,
+        fontSize: 12,
         color: "var(--faint)",
         fontWeight: 400,
         marginTop: 2
@@ -590,7 +590,7 @@ function DebtScreen() {
       height: 4
     }), /*#__PURE__*/React.createElement("span", {
       style: {
-        fontSize: 9.5,
+        fontSize: 12,
         color: "var(--faint)",
         fontFamily: "var(--font-mono)"
       }
@@ -680,10 +680,10 @@ function DebtScreen() {
     }
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
-      textTransform: "uppercase",
-      letterSpacing: "0.08em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontWeight: 600,
       marginBottom: 4
     }
@@ -702,7 +702,7 @@ function DebtScreen() {
     }
   }, "+", fmtMoney(Number(extra))), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -722,7 +722,7 @@ function DebtScreen() {
     style: {
       display: "flex",
       justifyContent: "space-between",
-      fontSize: 9,
+      fontSize: 12,
       color: "var(--faint)",
       fontFamily: "var(--font-mono)"
     }
@@ -741,10 +741,10 @@ function DebtScreen() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 9.5,
+      fontSize: 12,
       color: "var(--muted)",
-      textTransform: "uppercase",
-      letterSpacing: "0.08em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontWeight: 600
     }
   }, "Current pace"), /*#__PURE__*/React.createElement("div", {
@@ -755,7 +755,7 @@ function DebtScreen() {
     }
   }, baseMonths, " mo"), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -768,10 +768,10 @@ function DebtScreen() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 9.5,
+      fontSize: 12,
       color: "var(--accent)",
-      textTransform: "uppercase",
-      letterSpacing: "0.08em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontWeight: 600
     }
   }, "With extra"), /*#__PURE__*/React.createElement("div", {
@@ -783,7 +783,7 @@ function DebtScreen() {
     }
   }, accelMonths, " mo"), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--accent)",
       fontFamily: "var(--font-mono)"
     }
@@ -791,7 +791,7 @@ function DebtScreen() {
     style: {
       padding: 10,
       border: "1px dashed var(--border)",
-      fontSize: 11,
+      fontSize: 12.5,
       lineHeight: 1.5,
       display: "flex",
       flexDirection: "column",
@@ -822,7 +822,7 @@ function DebtScreen() {
     color: interestSaved > 0 ? "var(--up)" : "var(--muted)"
   }, fmtMoney(interestSaved))), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--faint)",
       marginTop: 4
     }
@@ -831,7 +831,7 @@ function DebtScreen() {
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       padding: 14,
-      fontSize: 12,
+      fontSize: 13,
       lineHeight: 1.6
     }
   }, strategy === "avalanche" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", {
@@ -975,13 +975,13 @@ function CreditScreen() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -1261,7 +1261,7 @@ function CreditPaymentModal({
       padding: 10,
       background: "var(--panel-alt)",
       border: "1px solid var(--border)",
-      fontSize: 12,
+      fontSize: 13,
       borderRadius: "var(--radius)"
     }
   }, /*#__PURE__*/React.createElement("div", {
@@ -1276,7 +1276,7 @@ function CreditPaymentModal({
   })), /*#__PURE__*/React.createElement("span", {
     style: {
       marginLeft: 8,
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)"
     }
   }, "of ", fmtMoney(credit.limit), " limit")), /*#__PURE__*/React.createElement(Field, {

@@ -60,7 +60,7 @@ Monthly recurring rules auto-generate a transaction on the first render of the m
 | **Debt** | Per-debt CRUD · snowball / avalanche / due-date sorting · live payoff calculator with months-saved & interest-avoided |
 | **Credit** | Per-line CRUD · utilization analyzer · "Record payment" flow (reduces balance + creates linked tx) · pay-to-30% recommendations |
 | **Health & Loan** | Composite 0–100 health score · 4 sub-scores · loan eligibility simulator with live amortization, DTI projection, risk level |
-| **Forecast** | USD↔PHP editable rate · best/safe/risk scenarios · 60-day cash trajectory · expected-income CRUD · upcoming obligations |
+| **Forecast** | Live USD to PHP rate, with a slider to try other rates · best/safe/risk scenarios · 60-day cash trajectory · expected-income CRUD · upcoming obligations |
 | **Money Coach** | Rule-based real analysis of your data — warnings, recommendations, wins. Spending patterns, DTI, util, savings rate, budget overruns |
 | **Budgets** | Per-category caps · pacing · projected close · over-budget chips |
 | **Goals** | Targets · contributions · deadlines · progress bars |
@@ -108,11 +108,15 @@ Add a path to `ICONS` in `ui.js`. Reference by key in `<Glyph d={ICONS.yourKey} 
 
 `theme.js · PALETTES` — four palettes (`a-light`, `a-dark`, `b-light`, `b-dark`). Edit hex / oklch values.
 
-### Change the default FX rate
+### The dollar rate
+`fx.js` asks Wise for the USD to PHP mid-market rate every minute while the page is visible. If Wise does not answer it uses the daily rate from open.er-api.com, then the last rate it saw. The page always says which one is showing. Wise documents this endpoint as needing sign-in, although it answers without one today, so keep the fallback. `settings.fxRate` in `store.js` is only the last resort.
 
-`EMPTY_STATE.settings.fxRate` in `store.js`. Users override it from the Forecast screen.
+### Change the recap film
+`motion/recap.html` is a [HyperFrames](https://github.com/heygen-com/hyperframes) composition: a 13-second GSAP timeline. Open it alone and it uses sample numbers; `recap.js` passes it the real month. The wallet itself is drawn in `wallet-art.js` and styled in `wallet.css`.
 
----
+### Bundled libraries
+`vendor/` holds GSAP, the HyperFrames player and runtime (Apache-2.0), and the Baloo 2 and Familjen Grotesk fonts (SIL Open Font License).
+
 
 ## Architecture notes
 
@@ -129,7 +133,7 @@ React's built-in `useReducer` is enough for this size of app. No external state 
 
 ## Known limits
 
-1. **The FX rate is manual.** Change it on the Forecast screen.
+1. **The live rate needs internet.** Offline, Ledger shows the last rate it saw and says so.
 2. **Email and browser reminders need the app open.** Use the calendar file for alerts at any time.
 3. **Tax figures are estimates**, and created invoices do not replace BIR-registered ones.
 4. **PDFs use the browser's print dialog.**

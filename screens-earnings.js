@@ -30,7 +30,7 @@
     const diff = (+f.amount || 0) + (+f.withheld || 0) - pay.amount;
     const save = () => {
       if (!(+f.amount > 0)) return toast("Enter the amount you received.", "error");
-      actions.receivePay(pay, { date: f.date, amount: +f.amount, withheld: +f.withheld || 0, accountId: f.accountId || null });
+      walletCheer(); actions.receivePay(pay, { date: f.date, amount: +f.amount, withheld: +f.withheld || 0, accountId: f.accountId || null });
       if (f.accountId) actions.setSetting("lastAccount", f.accountId);
       toast(pay.source.name + " pay recorded.", "success"); onClose();
     };
@@ -91,6 +91,7 @@
   function EarningsScreen({ setActive }) {
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
     const sources = state.incomeSources.filter(s => !s.archived);
+    const [tip, setTip] = useState(null);
     const [month, setMonth] = useState(() => today.slice(0, 7)), [hidden, setHidden] = useState([]);
     const [receive, setReceive] = useState(null), [edit, setEdit] = useState(null), [doc, setDoc] = useState(null);
     const year = month.slice(0, 4);
@@ -107,7 +108,8 @@
     const bars = MONTHS.map((m, i) => {
       const k = year + "-" + String(i + 1).padStart(2, "0"), l = all.filter(p => p.payDate.slice(0, 7) === k);
       const got = M.sum(l, p => p.received ? p.actual : 0), left = M.sum(l, p => p.received ? 0 : p.amount);
-      return { m, k, got, total: got + left };
+      const by = sources.map(s => { const x = l.filter(p => p.source.id === s.id); return { s, got: M.sum(x, p => p.received ? p.actual : 0), due: M.sum(x, p => p.received ? 0 : p.amount) }; }).filter(x => x.got || x.due);
+      return { m, k, got, total: got + left, by };
     });
     const max = Math.max(1, ...bars.map(b => b.total)), got = M.sum(bars, b => b.got), total = M.sum(bars, b => b.total), cur = bars.find(b => b.k === month);
     const events = [
@@ -143,9 +145,10 @@
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
           h("div", null, h("div", { className: "lx-small lx-muted" }, "Received in " + year), h("div", { className: "lx-big", style: { color: "var(--up)" } }, fmtMoney(got)), h("div", { className: "lx-small lx-muted" }, "of ", h("span", { className: "lx-num" }, fmtMoney(total)), " expected")),
           h(Stepper, { label: year, onPrev: () => go(-12), onNext: () => go(12) })),
-        h("div", { className: "lx-year" }, bars.map(b => h("button", { key: b.k, type: "button", className: "lx-month", "aria-pressed": b.k === month, onClick: () => setMonth(b.k), title: monthLabel(b.k) + ": " + fmtMoney(b.got) + " received of " + fmtMoney(b.total), "aria-label": monthLabel(b.k) + ", " + fmtMoney(b.got) + " received of " + fmtMoney(b.total) },
-          h("div", { className: "lx-bar" }, h("i", { style: { height: b.total ? Math.max(3, b.total / max * 100) + "%" : "2px" } }, h("b", { style: { height: b.total ? b.got / b.total * 100 + "%" : 0 } }))),
-          h("span", null, b.m))))),
+        h("div", { className: "lx-year" }, bars.map(b => h("button", { key: b.k, type: "button", className: "lx-month", "aria-pressed": b.k === month, onClick: () => setMonth(b.k), onPointerEnter: () => setTip(b.k), onPointerLeave: () => setTip(null), onFocus: () => setTip(b.k), onBlur: () => setTip(null), "aria-label": monthLabel(b.k) + ", " + fmtMoney(b.got) + " received of " + fmtMoney(b.total) },
+          h("div", { className: "lx-bar" }, h("i", { style: { height: b.total ? Math.max(3, b.total / max * 100) + "%" : "2px" } }, b.by.flatMap(x => [x.got > 0 && h("b", { key: x.s.id, style: { background: x.s.color, height: x.got / b.total * 100 + "%" } }), x.due > 0 && h("b", { key: x.s.id + "d", className: "due", style: { background: x.s.color, height: x.due / b.total * 100 + "%" } })]))),
+          h("span", null, b.m), tip === b.k && b.total > 0 && h("div", { className: "ch-tip", style: { top: "auto", bottom: "calc(100% + 4px)", textAlign: "left", ...(+b.k.slice(5) > 6 ? { right: 0 } : { left: 0 }) } }, h("div", { className: "ch-tip-t" }, monthLabel(b.k)), b.by.map(x => h("div", { key: x.s.id, className: "ch-tip-r" }, h("i", { style: { background: x.s.color } }), h("b", null, fmtMoney(x.got + x.due)), h("div", null, x.s.name))), h("div", { className: "ch-tip-f" }, fmtMoney(b.got) + " received of " + fmtMoney(b.total)))))),
+        h("div", { className: "lx-small lx-muted", style: { marginTop: 8 } }, "Solid is received, pale is still expected.")),
       h("div", { className: "lx-row lx-wrap" }, sources.map(s => h("button", { key: s.id, type: "button", className: "lx-chip", "aria-pressed": !hidden.includes(s.id), onClick: () => setHidden(x => x.includes(s.id) ? x.filter(i => i !== s.id) : [...x, s.id]) }, h("span", { className: "lx-dot", style: { background: s.color, opacity: hidden.includes(s.id) ? .3 : 1 } }), s.name))),
       h("div", { className: "lx-split" },
         h("section", { className: "lx-card" },

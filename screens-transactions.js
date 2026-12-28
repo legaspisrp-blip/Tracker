@@ -154,7 +154,7 @@ function TransactionForm({
       background: form.kind === k ? "var(--panel)" : "transparent",
       color: form.kind === k ? "var(--text)" : "var(--muted)",
       fontFamily: "var(--font-ui)",
-      fontSize: 12.5,
+      fontSize: 13.5,
       fontWeight: 600,
       textTransform: "capitalize",
       borderRadius: "var(--radius)"
@@ -269,13 +269,13 @@ function TransactionsTable({
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -433,7 +433,7 @@ function useTransactionFilter(initial = {}) {
     style: {
       all: "unset",
       flex: 1,
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--text)"
     }
   })), !initial.kind && /*#__PURE__*/React.createElement(Select, {
@@ -486,7 +486,7 @@ function useTransactionFilter(initial = {}) {
       ...inputStyle,
       width: 130,
       padding: "5px 8px",
-      fontSize: 11.5
+      fontSize: 13
     }
   }), /*#__PURE__*/React.createElement("input", {
     type: "date",
@@ -496,7 +496,7 @@ function useTransactionFilter(initial = {}) {
       ...inputStyle,
       width: 130,
       padding: "5px 8px",
-      fontSize: 11.5
+      fontSize: 13
     }
   }), (q || categoryId !== "all" || accountId !== "all" || from || to || kind !== "all" && !initial.kind) && /*#__PURE__*/React.createElement(Button, {
     variant: "ghost",

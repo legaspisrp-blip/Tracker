@@ -55,7 +55,7 @@ function SettingsScreen({ initial }) {
       all: "unset",
       cursor: "pointer",
       padding: "8px 10px",
-      fontSize: 12.5,
+      fontSize: 13.5,
       background: section === s.id ? "var(--panel-alt)" : "transparent",
       color: section === s.id ? "var(--text)" : "var(--muted)",
       fontWeight: section === s.id ? 600 : 500,
@@ -146,8 +146,8 @@ function AppearanceSection() {
     }
   }, [{
     id: "a",
-    label: "Terminal",
-    sub: "Mono numerals · hairlines"
+    label: "Pitaka",
+    sub: "Leather and peso blue"
   }, {
     id: "b",
     label: "Quiet Ledger",
@@ -175,7 +175,7 @@ function AppearanceSection() {
     }
   }, v.label), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)"
     }
   }, v.sub))))), /*#__PURE__*/React.createElement(Field, {
@@ -267,7 +267,7 @@ function CategoriesSection() {
     onChange: e => setNewColor(e.target.value),
     style: {
       ...inputStyle,
-      fontSize: 11
+      fontSize: 12.5
     }
   })), /*#__PURE__*/React.createElement(Button, {
     variant: "primary",
@@ -288,7 +288,7 @@ function CategoriesSection() {
       padding: "6px 10px",
       border: "1px solid var(--border)",
       borderRadius: "var(--radius)",
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: 500
     }
   }, /*#__PURE__*/React.createElement("span", {
@@ -435,13 +435,13 @@ function AccountsSection() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -748,20 +748,20 @@ function DataSection() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      textTransform: "uppercase",
-      letterSpacing: "0.08em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontWeight: 700
     }
   }, "Storage"), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       lineHeight: 1.5
     }
   }, window.LEDGER_UID ? "Your data is kept on this device and synced to your private Supabase account, so every laptop you sign in on shows the same thing." : "You're not signed in, so your data lives only in this browser."), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -792,7 +792,7 @@ function DataSection() {
       justifyContent: "center",
       gap: 5,
       padding: "10px 14px",
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: 600,
       background: "var(--panel)",
       color: "var(--text)",
@@ -830,13 +830,13 @@ function DataSection() {
     }
   },
     /*#__PURE__*/React.createElement("div", {
-      style: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--muted)" }
+      style: { fontSize: 12.5, fontWeight: 700, textTransform: "none", letterSpacing: "0", color: "var(--muted)" }
     }, "Migration"),
     /*#__PURE__*/React.createElement("div", {
-      style: { fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }
+      style: { fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }
     }, "Move AUTO-tagged recurring transactions to Expected vs Actual as planned expenses. Run this once after updating to the new system."),
     migrateResult && /*#__PURE__*/React.createElement("div", {
-      style: { fontSize: 12, padding: "8px 10px", background: "var(--accent-soft)", borderRadius: "var(--radius)", color: "var(--accent)" }
+      style: { fontSize: 13, padding: "8px 10px", background: "var(--accent-soft)", borderRadius: "var(--radius)", color: "var(--accent)" }
     }, migrateResult.deleted, " transactions removed · ", migrateResult.created, " planned expenses created · ", migrateResult.skipped, " already existed"),
     /*#__PURE__*/React.createElement(Button, {
       onClick: () => setConfirmMigrate(true),
@@ -852,10 +852,10 @@ function DataSection() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      textTransform: "uppercase",
-      letterSpacing: "0.08em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontWeight: 700,
       marginBottom: 6
     }
@@ -864,7 +864,7 @@ function DataSection() {
       display: "grid",
       gridTemplateColumns: "1fr 1fr",
       gap: 8,
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("div", null, "Transactions: ", /*#__PURE__*/React.createElement(Num, {
     weight: 600
@@ -947,7 +947,7 @@ function TeamSection() {
 
   return /*#__PURE__*/React.createElement(Panel, { title: "Team · manage assistants" },
     /*#__PURE__*/React.createElement("div", { style: { padding: 16, display: "flex", flexDirection: "column", gap: 16 } },
-      /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--muted)", lineHeight: 1.6 } },
+      /*#__PURE__*/React.createElement("div", { style: { fontSize: 13, color: "var(--muted)", lineHeight: 1.6 } },
         "Add an assistant by their email. They sign up or log in with that email and automatically get limited access — they can add and edit transactions, mark expenses as paid, and send you reports. They cannot delete, see balances, or access analytics."
       ),
       /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 8 } },
@@ -965,12 +965,12 @@ function TeamSection() {
         }, busy ? "Adding…" : "Add assistant")
       ),
       loading
-        ? /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--muted)" } }, "Loading…")
+        ? /*#__PURE__*/React.createElement("div", { style: { fontSize: 13, color: "var(--muted)" } }, "Loading…")
         : members.length === 0
-          ? /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--faint)", fontStyle: "italic" } }, "No assistants added yet.")
-          : /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+          ? /*#__PURE__*/React.createElement("div", { style: { fontSize: 13, color: "var(--faint)", fontStyle: "italic" } }, "No assistants added yet.")
+          : /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
               /*#__PURE__*/React.createElement("thead", null,
-                /*#__PURE__*/React.createElement("tr", { style: { fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 } },
+                /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
                   /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Email"),
                   /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Role"),
                   /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 14px", align: "right" }) })

@@ -1,0 +1,43 @@
+/* The wallet character. Used by the app and by motion/recap.html. */
+.wl { position: relative; --ex: 0px; --ey: 0px; aspect-ratio: 320 / 300; max-width: 100%; flex: none; }
+.wl-body { position: absolute; inset: 0; }
+.wl svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.wl-hit { all: unset; box-sizing: border-box; position: absolute; inset: 0; pointer-events: none; }
+button.wl-hit { cursor: pointer; }
+button.wl-hit svg { pointer-events: none; } button.wl-hit svg * { pointer-events: visiblePainted; }
+button.wl-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 24px; }
+.wl-pupils { transform: translate(var(--ex), var(--ey)); transition: transform .12s ease-out; }
+.wl-shut, .wl-joy, .wl-brows, .wl-sweat, .wl-m, .wl-hands { display: none; }
+.wl[data-mood="happy"] .wl-m-smile, .wl[data-mood="sleepy"] .wl-m-smile, .wl[data-mood="shy"] .wl-m-smile { display: inline; }
+.wl[data-mood="worried"] :is(.wl-m-frown, .wl-brows, .wl-sweat) { display: inline; }
+.wl[data-mood="party"] :is(.wl-m-cheer, .wl-joy), .wl[data-mood="sleepy"] .wl-shut, .wl[data-mood="shy"] .wl-hands { display: inline; }
+.wl:is([data-mood="party"], [data-mood="sleepy"]) .wl-open, .wl[data-mood="shy"] .wl-arm { display: none; }
+.wl-arm { transform-box: fill-box; }
+.wl-arm-l { transform-origin: 90% 0; } .wl-arm-r { transform-origin: 0 0; }
+.wl[data-mood="party"] .wl-arm-l { transform: rotate(118deg); } .wl[data-mood="party"] .wl-arm-r { transform: rotate(-118deg); }
+
+/* Banknotes: tucked behind the pocket, they lift on hover */
+.wl-notes { position: absolute; left: 45%; top: 44%; }
+.wl-note { all: unset; box-sizing: border-box; cursor: pointer; position: absolute; left: calc(-46px * var(--s)); bottom: calc(-26px * var(--s)); width: calc(92px * var(--s)); height: calc(150px * var(--s)); border-radius: calc(8px * var(--s)); background: var(--c); transform-origin: 50% 100%; transform: translate(var(--x), calc(var(--up) * var(--s))) rotate(var(--r)); transition: transform .28s cubic-bezier(.3, 1.6, .5, 1); box-shadow: inset 0 0 0 calc(5px * var(--s)) rgba(255, 255, 255, .28), 0 1px 4px rgba(20, 20, 40, .25); }
+.wl-note i { position: absolute; left: 50%; top: calc(16px * var(--s)); width: calc(42px * var(--s)); height: calc(42px * var(--s)); margin-left: calc(-21px * var(--s)); border-radius: 50%; background: rgba(255, 255, 255, .9); color: #14224a; display: grid; place-items: center; font: 700 calc(25px * var(--s))/1 "Baloo 2", sans-serif; }
+.wl-note.due { background: color-mix(in srgb, var(--c) 42%, #fff); }
+.wl.open .wl-note { transform: translate(calc(var(--x) * 1.15), calc((var(--up) - 24px) * var(--s))) rotate(calc(var(--r) * 1.25)); }
+.wl-note:hover, .wl-note:focus-visible, .wl.open .wl-note:hover { transform: translate(var(--x), calc(-34px * var(--s))) rotate(var(--r)); }
+.wl-note:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wl-tip { left: 50%; top: -6px; transform: translate(-50%, -100%); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wl-open, .wl-hands { transform-box: fill-box; transform-origin: center; }
+  .wl-open { animation: wl-blink 5.2s infinite; }
+  .wl-note { animation: wl-tuck .5s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+  .wl.open .wl-body { animation: wl-hop .45s ease-out; }
+  .wl[data-mood="party"] .wl-body { animation: wl-hop .5s ease-out 2; }
+  .wl[data-mood="shy"] .wl-hands { animation: wl-up .25s ease-out; }
+  .wl[data-mood="worried"] .wl-sweat { animation: wl-drip 1.8s ease-in infinite; }
+  .wl-arm { transition: transform .22s ease-out; }
+}
+@keyframes wl-blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(.08); } }
+@keyframes wl-tuck { from { transform: translate(var(--x), calc(-110px * var(--s))) rotate(0); opacity: 0; } }
+@keyframes wl-hop { 0%, 100% { transform: none; } 35% { transform: translateY(-7%) rotate(-3deg); } 70% { transform: translateY(1%) scale(1.03, .96); } }
+@keyframes wl-up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes wl-drip { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(20px); opacity: 0; } }

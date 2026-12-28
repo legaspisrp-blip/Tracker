@@ -81,10 +81,10 @@ function HealthScreen({
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 700
     }
   }, "Financial health"), H ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(DonutMini, {
@@ -109,25 +109,25 @@ function HealthScreen({
     }
   }, H.composite), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)",
-      textTransform: "uppercase",
-      letterSpacing: "0.1em"
+      textTransform: "none",
+      letterSpacing: "0"
     }
   }, "/ 100"))), /*#__PURE__*/React.createElement(Chip, {
     tone: H.composite >= 75 ? "up" : H.composite >= 55 ? "accent" : "warn"
   }, H.rating), /*#__PURE__*/React.createElement("p", {
     style: {
       margin: 0,
-      fontSize: 12,
+      fontSize: 13,
       lineHeight: 1.5,
       color: "var(--muted)",
       maxWidth: 340
     }
   }, "Combines DTI (", fmtPct(H.dti, 1), "), savings rate (", H.savingsRate != null ? fmtPct(H.savingsRate, 1) : "—", "), cash reserve (", H.reserveMonths.toFixed(1), " mo), and credit utilization (", fmtPct(H.creditUtilization, 0), ").")) : /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--muted)"
     }
   }, "Add some data to see your score."))), /*#__PURE__*/React.createElement(Panel, {
@@ -141,7 +141,7 @@ function HealthScreen({
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11.5,
+      fontSize: 13,
       color: "var(--muted)",
       lineHeight: 1.5
     }
@@ -238,15 +238,15 @@ function HealthScreen({
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: 700,
       color: risk === "high" ? "var(--down)" : risk === "medium" ? "var(--warn)" : "var(--accent)",
-      textTransform: "uppercase",
-      letterSpacing: "0.06em"
+      textTransform: "none",
+      letterSpacing: "0"
     }
   }, "Risk \xB7 ", risk), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--text)",
       marginTop: 4,
       lineHeight: 1.5
@@ -257,7 +257,7 @@ function HealthScreen({
     style: {
       padding: 16,
       border: "1px dashed var(--border)",
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--muted)",
       textAlign: "center",
       borderRadius: "var(--radius)"
@@ -301,10 +301,10 @@ function HealthScreen({
       }
     }, /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 10,
+        fontSize: 12,
         color: "var(--muted)",
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
+        letterSpacing: "0",
+        textTransform: "none",
         fontWeight: 600
       }
     }, s.label), /*#__PURE__*/React.createElement("div", {
@@ -323,7 +323,7 @@ function HealthScreen({
       }
     }, Math.round(s.score)), /*#__PURE__*/React.createElement("span", {
       style: {
-        fontSize: 11,
+        fontSize: 12.5,
         color: "var(--muted)",
         fontFamily: "var(--font-mono)"
       }
@@ -334,7 +334,7 @@ function HealthScreen({
       height: 4
     }), /*#__PURE__*/React.createElement("div", {
       style: {
-        fontSize: 11,
+        fontSize: 12.5,
         color: "var(--muted)",
         lineHeight: 1.4
       }
@@ -356,10 +356,10 @@ function MiniBox({
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 9.5,
+      fontSize: 12,
       color: accent ? "var(--accent)" : "var(--muted)",
-      textTransform: "uppercase",
-      letterSpacing: "0.08em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontWeight: 600
     }
   }, label), /*#__PURE__*/React.createElement("div", {
@@ -504,18 +504,11 @@ function ForecastScreen() {
     actions
   } = useStore();
   const toast = useToast();
-  const [rate, setRate] = useState(state.settings.fxRate || 58.42);
+  const fx = useFx();
+  const [whatIf, setWhatIf] = useState(null); // a rate to try out; never saved
+  const rate = whatIf || fx.rate;
   const [editItem, setEditItem] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
-  useEffect(() => {
-    setRate(state.settings.fxRate || 58.42);
-  }, [state.settings.fxRate]);
-  const persistRate = v => {
-    setRate(v);
-    actions.setSetting("fxRate", v);
-    actions.setSetting("fxRateUpdated", new Date().toISOString());
-  };
-
   // Compute future cash trajectory using actual obligations + expected income
   const fcToday = dateISO(new Date());
   const paydays = Money.periodsFor(state, fcToday, Money.addDays(fcToday, 60)).filter(p => !p.received);
@@ -582,13 +575,13 @@ function ForecastScreen() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 600
     }
-  }, "Current rate (editable)"), /*#__PURE__*/React.createElement("div", {
+  }, whatIf ? "Rate to try out" : "Rate now"), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
       alignItems: "baseline",
@@ -600,7 +593,7 @@ function ForecastScreen() {
     min: "40",
     max: "80",
     value: rate,
-    onChange: e => persistRate(parseFloat(e.target.value) || 0),
+    onChange: e => setWhatIf(parseFloat(e.target.value) || 0),
     style: {
       ...inputStyle,
       fontFamily: "var(--font-num)",
@@ -614,27 +607,28 @@ function ForecastScreen() {
     }
   }), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
-  }, "PHP / USD")), /*#__PURE__*/React.createElement("input", {
+  }, "pesos per dollar")), /*#__PURE__*/React.createElement("input", {
     type: "range",
-    min: "40",
-    max: "80",
+    min: Math.round(fx.rate * 0.8),
+    max: Math.round(fx.rate * 1.2),
     step: "0.01",
     value: rate,
-    onChange: e => persistRate(parseFloat(e.target.value)),
+    "aria-label": "Try a different rate",
+    onChange: e => setWhatIf(parseFloat(e.target.value)),
     style: {
       width: "100%",
       accentColor: "var(--accent)"
     }
-  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }), React.createElement("div", { className: "lx-small lx-muted" }, whatIf ? React.createElement("button", { type: "button", className: "lx-linkbtn", style: { color: "var(--accent)", fontWeight: 600 }, onClick: () => setWhatIf(null) }, "Back to the live rate, \u20B1" + (fx.rate + 1e-6).toFixed(2)) : fxNote(fx) + ".")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 600
     }
   }, "Expected USD \xB7 ", state.expectedIncome.filter(e => e.currency === "USD").length, " items"), /*#__PURE__*/React.createElement(Num, {
@@ -642,7 +636,7 @@ function ForecastScreen() {
     size: 20
   }, "$", totalExpectedUSD.toLocaleString()), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)",
       marginTop: 2
@@ -652,10 +646,10 @@ function ForecastScreen() {
     color: "var(--up)"
   }, fmtMoney(totalExpectedUSD * rate)))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 600
     }
   }, "Total expected PHP value"), /*#__PURE__*/React.createElement(Num, {
@@ -663,17 +657,17 @@ function ForecastScreen() {
     size: 20
   }, fmtMoney(totalExpectedPHPConverted)), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)",
       marginTop: 2
     }
   }, "Over next 60 days")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 600
     }
   }, "FX sensitivity"), /*#__PURE__*/React.createElement(Num, {
@@ -681,7 +675,7 @@ function ForecastScreen() {
     size: 20
   }, "\xB1", fmtMoney(totalExpectedUSD)), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)",
       marginTop: 2
@@ -689,7 +683,7 @@ function ForecastScreen() {
   }, "per \u20B11 FX swing")))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "grid",
-      gridTemplateColumns: "1fr 1fr 1fr",
+      gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
       gap: 12
     }
   }, [{
@@ -710,7 +704,7 @@ function ForecastScreen() {
     sub: "PHP strengthens · −2.5%",
     points: risk,
     tone: "var(--down)"
-  }].map(s => {
+  }].filter(s => totalExpectedUSD > 0 || s.id === "safe").map(s => {
     const close = s.points[s.points.length - 1]?.cash || 0;
     const min = Math.min(...s.points.map(p => p.cash));
     return /*#__PURE__*/React.createElement(Panel, {
@@ -755,27 +749,13 @@ function ForecastScreen() {
     }
   }, /*#__PURE__*/React.createElement(AreaChart, {
     data: safe.map((p, i) => ({
-      x: i % 5 === 0 ? p.date.slice(5) : "",
-      risk: risk[i]?.cash,
-      safe: p.cash,
-      best: best[i]?.cash
+      x: fmtDate(p.date), title: fmtDate(p.date), risk: risk[i]?.cash, safe: p.cash, best: best[i]?.cash
     })),
-    width: 1140,
-    height: 240,
-    lines: [{
-      key: "risk",
-      color: "var(--down)",
-      width: 1.2
-    }, {
-      key: "best",
-      color: "var(--up)",
-      width: 1.2
-    }, {
-      key: "safe",
-      color: "var(--accent)",
-      fill: 0.10,
-      width: 1.8
-    }]
+    height: 260,
+    label: "Cash over the next 60 days",
+    lines: totalExpectedUSD > 0
+      ? [{ key: "safe", label: "At this rate", color: "var(--in)", fill: 0.10 }, { key: "best", label: "Dollar up 2.5%", color: "var(--up)", dotted: true }, { key: "risk", label: "Dollar down 2.5%", color: "var(--out)", dotted: true }]
+      : [{ key: "safe", label: "Cash", color: "var(--in)", fill: 0.10 }]
   }))), /*#__PURE__*/React.createElement(Panel, {
     title: "Expected income \xB7 next 60 days",
     action: /*#__PURE__*/React.createElement(Button, {
@@ -797,13 +777,13 @@ function ForecastScreen() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -902,13 +882,13 @@ function ForecastScreen() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -1058,7 +1038,7 @@ function MoneyCoachScreen() {
   }, sec.items.length === 0 ? /*#__PURE__*/React.createElement("div", {
     style: {
       padding: 20,
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--muted)",
       textAlign: "center"
     }
@@ -1083,7 +1063,7 @@ function MoneyCoachScreen() {
       justifyContent: "center",
       fontFamily: "var(--font-num)",
       fontWeight: 700,
-      fontSize: 12,
+      fontSize: 13,
       borderRadius: "var(--radius)"
     }
   }, sec.id === "warn" ? "!" : sec.id === "suggest" ? "→" : "✓"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
@@ -1093,7 +1073,7 @@ function MoneyCoachScreen() {
     }
   }, i.title), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--muted)",
       marginTop: 3,
       lineHeight: 1.5

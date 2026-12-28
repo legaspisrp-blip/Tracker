@@ -119,12 +119,11 @@ function Panel({
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
-      color: "var(--muted)",
-      fontFamily: "var(--font-ui)",
-      fontWeight: 600
+      fontSize: 15,
+      color: "var(--text)",
+      fontFamily: "var(--font-display)",
+      fontWeight: 600,
+      lineHeight: 1.2
     }
   }, title), action), children);
 }
@@ -147,11 +146,11 @@ function Button({
   const sizes = {
     sm: {
       padding: "5px 9px",
-      fontSize: 11
+      fontSize: 12.5
     },
     md: {
       padding: "7px 12px",
-      fontSize: 12
+      fontSize: 13
     },
     lg: {
       padding: "10px 16px",
@@ -272,9 +271,9 @@ function Field({
     }
   }, /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 10,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--muted)",
       fontWeight: 600
     }
@@ -285,12 +284,12 @@ function Field({
     }
   }, "*")), children, hint && !error && /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 10.5,
+      fontSize: 12,
       color: "var(--faint)"
     }
   }, hint), error && /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 10.5,
+      fontSize: 12,
       color: "var(--down)"
     }
   }, error));
@@ -536,7 +535,7 @@ function ToastProvider({
         background: "var(--panel)",
         border: "1px solid var(--border)",
         borderLeft: `3px solid ${tone}`,
-        fontSize: 12.5,
+        fontSize: 13.5,
         color: "var(--text)",
         fontFamily: "var(--font-ui)",
         borderRadius: "var(--radius)",
@@ -601,7 +600,7 @@ function Empty({
   }, title), body && /*#__PURE__*/React.createElement("p", {
     style: {
       margin: 0,
-      fontSize: 12.5,
+      fontSize: 13.5,
       maxWidth: 360,
       lineHeight: 1.5
     }
@@ -656,10 +655,10 @@ function Chip({
       background: palette.bg,
       color: palette.fg,
       border: `1px solid color-mix(in oklch, ${palette.bd}, transparent 70%)`,
-      fontSize: 10,
+      fontSize: 12.5,
       fontWeight: 600,
-      textTransform: "uppercase",
-      letterSpacing: "0.06em",
+      textTransform: "none",
+      letterSpacing: "0",
       fontFamily: "var(--font-ui)",
       borderRadius: "var(--radius)",
       whiteSpace: "nowrap",
@@ -701,11 +700,9 @@ function KPI({
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 13,
       color: "var(--muted)",
-      fontWeight: 600
+      fontWeight: 500
     }
   }, label), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -719,7 +716,7 @@ function KPI({
     }
   }, value), sub && /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 10.5,
+      fontSize: 12,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }

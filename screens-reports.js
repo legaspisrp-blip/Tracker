@@ -68,7 +68,7 @@ function ReportScreen({ userRole, session }) {
           /*#__PURE__*/React.createElement("div", { style: { fontSize: 13, color: "var(--muted)", maxWidth: 400, lineHeight: 1.6 } },
             "Click the button below to send a summary report of all logged transactions to the owner."
           ),
-          /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--faint)" } },
+          /*#__PURE__*/React.createElement("div", { style: { fontSize: 13, color: "var(--faint)" } },
             state.transactions.length, " transactions · ",
             (state.plannedExpenses || []).filter(e => e.status !== "completed").length, " pending planned expenses"
           ),
@@ -114,10 +114,10 @@ function ReportScreen({ userRole, session }) {
     }
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 600
     }
   }, "End-of-month reports \xB7 personal"), /*#__PURE__*/React.createElement("h1", {
@@ -134,7 +134,7 @@ function ReportScreen({ userRole, session }) {
     year: "numeric"
   })), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--muted)",
       marginTop: 6,
       fontFamily: "var(--font-mono)"
@@ -193,13 +193,13 @@ function ReportScreen({ userRole, session }) {
     }
   }, /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: 700,
       color: tab === t.id ? "var(--text)" : "var(--muted)"
     }
   }, t.label), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontSize: 10,
+      fontSize: 12,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -234,10 +234,10 @@ function IncomeStatement() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 700
     }
   }, "Personal Income Statement"), /*#__PURE__*/React.createElement("h2", {
@@ -254,7 +254,7 @@ function IncomeStatement() {
     year: "numeric"
   })), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -269,9 +269,9 @@ function IncomeStatement() {
     colSpan: 2,
     style: {
       padding: "14px 0 6px",
-      fontSize: 11,
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      fontSize: 12.5,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--up)",
       fontWeight: 700,
       borderBottom: "1px solid var(--border)"
@@ -324,9 +324,9 @@ function IncomeStatement() {
     colSpan: 2,
     style: {
       padding: "18px 0 6px",
-      fontSize: 11,
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      fontSize: 12.5,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--down)",
       fontWeight: 700,
       borderBottom: "1px solid var(--border)"
@@ -386,9 +386,9 @@ function IncomeStatement() {
   }), ")")), debtPay > 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
     style: {
       padding: "18px 0 4px",
-      fontSize: 11,
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      fontSize: 12.5,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--muted)",
       fontWeight: 700
     }
@@ -431,7 +431,7 @@ function IncomeStatement() {
     style: {
       padding: "8px 0",
       color: "var(--muted)",
-      fontSize: 11
+      fontSize: 12.5
     }
   }, "Savings rate"), /*#__PURE__*/React.createElement("td", {
     style: {
@@ -439,7 +439,7 @@ function IncomeStatement() {
       textAlign: "right",
       fontFamily: "var(--font-num)",
       color: "var(--muted)",
-      fontSize: 11
+      fontSize: 12.5
     }
   }, inc ? fmtPct(surplus / inc, 1) : "—"))))));
 }
@@ -463,10 +463,10 @@ function PersonalLedger() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 700
     }
   }, "Personal Ledger"), /*#__PURE__*/React.createElement("h2", {
@@ -479,7 +479,7 @@ function PersonalLedger() {
     }
   }, "Full transaction journal"), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -492,7 +492,7 @@ function PersonalLedger() {
       width: "100%",
       borderCollapse: "collapse",
       marginTop: 18,
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
@@ -709,10 +709,10 @@ function CashFlow() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 700
     }
   }, "Full Cash Flow Report"), /*#__PURE__*/React.createElement("h2", {
@@ -725,7 +725,7 @@ function CashFlow() {
     }
   }, "Cash movements this month"), /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
@@ -743,9 +743,9 @@ function CashFlow() {
     colSpan: 2,
     style: {
       padding: "16px 0 4px",
-      fontSize: 11,
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      fontSize: 12.5,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--up)",
       fontWeight: 700,
       borderBottom: "1px solid var(--border)"
@@ -762,9 +762,9 @@ function CashFlow() {
     colSpan: 2,
     style: {
       padding: "16px 0 4px",
-      fontSize: 11,
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      fontSize: 12.5,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--down)",
       fontWeight: 700,
       borderBottom: "1px solid var(--border)"
@@ -829,10 +829,10 @@ function HealthSummary() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)",
-      letterSpacing: "0.12em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 700
     }
   }, "Financial Health Summary"), /*#__PURE__*/React.createElement("h2", {
@@ -888,23 +888,23 @@ function HealthSummary() {
     key: sec.title
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 11,
+      fontSize: 12.5,
       color: sec.tone,
-      letterSpacing: "0.1em",
-      textTransform: "uppercase",
+      letterSpacing: "0",
+      textTransform: "none",
       fontWeight: 700,
       marginBottom: 10
     }
   }, sec.title), sec.items.length === 0 ? /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 12,
+      fontSize: 13,
       color: "var(--muted)"
     }
   }, "Nothing here.") : /*#__PURE__*/React.createElement("ul", {
     style: {
       margin: 0,
       paddingLeft: 18,
-      fontSize: 12.5,
+      fontSize: 13.5,
       lineHeight: 1.6,
       display: "flex",
       flexDirection: "column",
@@ -925,7 +925,7 @@ function HealthSummary() {
 // ---------------------------------------------------------------------------
 function ExpectedActualReport() {
   const { state } = useStore();
-  const fxRate = state.settings.fxRate || 58.42;
+  const fxRate = useFx().rate;
   const toPHP = (amount, currency) => (currency && currency.toUpperCase() === "USD") ? (amount || 0) * fxRate : (amount || 0);
   const incomes = state.expectedIncome || [];
   const expenses = state.plannedExpenses || [];
@@ -952,11 +952,11 @@ function ExpectedActualReport() {
   return /*#__PURE__*/React.createElement("div", { style: { padding: "20px 26px", display: "flex", flexDirection: "column", gap: 24 } },
     /*#__PURE__*/React.createElement("div", null,
       /*#__PURE__*/React.createElement("h2", { style: { margin: "0 0 4px", fontFamily: "var(--font-display)", fontSize: 18, fontWeight: "var(--display-weight)" } }, "Expected vs Actual Summary"),
-      /*#__PURE__*/React.createElement("p", { style: { margin: 0, fontSize: 12, color: "var(--muted)" } }, "Compares your forecasted income and planned expenses against what actually happened.")
+      /*#__PURE__*/React.createElement("p", { style: { margin: 0, fontSize: 13, color: "var(--muted)" } }, "Compares your forecasted income and planned expenses against what actually happened.")
     ),
-    /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+    /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
       /*#__PURE__*/React.createElement("thead", null,
-        /*#__PURE__*/React.createElement("tr", { style: { fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 } },
+        /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
           /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px" }) }, "Category"),
           /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px", align: "right" }) }, "Expected"),
           /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px", align: "right" }) }, "Actual"),
@@ -976,9 +976,9 @@ function ExpectedActualReport() {
     ),
     incomes.length > 0 && /*#__PURE__*/React.createElement("div", null,
       /*#__PURE__*/React.createElement("h3", { style: { margin: "0 0 8px", fontSize: 13, fontWeight: 600 } }, "Income breakdown"),
-      /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+      /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
         /*#__PURE__*/React.createElement("thead", null,
-          /*#__PURE__*/React.createElement("tr", { style: { fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 } },
+          /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
             /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px" }) }, "Source"),
             /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Expected"),
             /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Received"),
@@ -995,7 +995,7 @@ function ExpectedActualReport() {
               e.currency === "USD"
                 ? /*#__PURE__*/React.createElement("div", null,
                     /*#__PURE__*/React.createElement("div", null, "$" + Number(e.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                    /*#__PURE__*/React.createElement("div", { style: { fontSize: 10, color: "var(--muted)" } }, fmtMoney(toPHP(e.amount, e.currency), { dec: 2 }))
+                    /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--muted)" } }, fmtMoney(toPHP(e.amount, e.currency), { dec: 2 }))
                   )
                 : fmtMoney(e.amount, { dec: 2 })
             ),
@@ -1004,7 +1004,7 @@ function ExpectedActualReport() {
                 ? (e.currency === "USD"
                     ? /*#__PURE__*/React.createElement("div", null,
                         /*#__PURE__*/React.createElement("div", null, "$" + Number(e.actualAmount || e.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                        /*#__PURE__*/React.createElement("div", { style: { fontSize: 10, color: "var(--muted)" } }, fmtMoney(toPHP(e.actualAmount || e.amount, e.currency), { dec: 2 }))
+                        /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--muted)" } }, fmtMoney(toPHP(e.actualAmount || e.amount, e.currency), { dec: 2 }))
                       )
                     : fmtMoney(e.actualAmount || e.amount, { dec: 2 }))
                 : "—"
@@ -1016,9 +1016,9 @@ function ExpectedActualReport() {
     ),
     expenses.length > 0 && /*#__PURE__*/React.createElement("div", null,
       /*#__PURE__*/React.createElement("h3", { style: { margin: "0 0 8px", fontSize: 13, fontWeight: 600 } }, "Expense breakdown"),
-      /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+      /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
         /*#__PURE__*/React.createElement("thead", null,
-          /*#__PURE__*/React.createElement("tr", { style: { fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 } },
+          /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
             /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px" }) }, "Particular"),
             /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Planned"),
             /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Paid"),

@@ -1,41 +1,45 @@
 // ============================================================================
-// theme.jsx — Variant A (Terminal) + Variant B (Quiet Ledger), light/dark
+// theme.jsx — Variant A (Pitaka) + Variant B (Quiet Ledger), light/dark
 // ============================================================================
 
 const PALETTES = {
   "a-light": {
-    bg: "#f3f1ea",
-    panel: "#fbfaf5",
-    panelAlt: "#efece3",
-    text: "#0c0c0a",
-    muted: "#6e6c63",
-    faint: "#9b9890",
-    border: "#d8d4c5",
-    borderHi: "#b3ad9a",
-    grid: "#e6e2d3",
-    accent: "oklch(58% 0.18 145)",
-    accentSoft: "oklch(58% 0.18 145 / 0.10)",
-    up: "oklch(58% 0.18 145)",
-    down: "oklch(56% 0.22 27)",
-    warn: "oklch(70% 0.16 75)",
-    chip: "#e8e4d4"
+    bg: "#e9eef7",
+    panel: "#ffffff",
+    panelAlt: "#f3f6fb",
+    text: "#14224a",
+    muted: "#53628a",
+    faint: "#6d7a9c",
+    border: "#d3dcec",
+    borderHi: "#a7b6d3",
+    grid: "#e2e8f3",
+    accent: "#2456c9",
+    accentSoft: "rgba(36,86,201,.10)",
+    up: "#0a7a50",
+    down: "#c62b3c",
+    warn: "#97600a",
+    chip: "#e4eaf5",
+    in: "#2f7de1",
+    out: "#e8662a"
   },
   "a-dark": {
-    bg: "#0a0a0a",
-    panel: "#111111",
-    panelAlt: "#0e0e0e",
-    text: "#ebebe6",
-    muted: "#8a8a82",
-    faint: "#5e5e58",
-    border: "#1f1f1c",
-    borderHi: "#2e2e29",
-    grid: "#181815",
-    accent: "oklch(76% 0.22 148)",
-    accentSoft: "oklch(76% 0.22 148 / 0.14)",
-    up: "oklch(76% 0.22 148)",
-    down: "oklch(68% 0.24 28)",
-    warn: "oklch(78% 0.18 80)",
-    chip: "#1a1a17"
+    bg: "#0d1730",
+    panel: "#152244",
+    panelAlt: "#111c39",
+    text: "#ecf1ff",
+    muted: "#a7b4d8",
+    faint: "#8795bd",
+    border: "#26365f",
+    borderHi: "#43578f",
+    grid: "#1e2c53",
+    accent: "#86a9ff",
+    accentSoft: "rgba(134,169,255,.16)",
+    up: "#4ccc97",
+    down: "#ff8088",
+    warn: "#f0b352",
+    chip: "#1f2f59",
+    in: "#4a94f0",
+    out: "#e76624"
   },
   "b-light": {
     bg: "#f1ece4",
@@ -74,13 +78,13 @@ const PALETTES = {
 };
 const VARIANT_META = {
   a: {
-    radius: "2px",
-    fontDisplay: '"Geist", "Inter", sans-serif',
-    fontUI: '"Inter", system-ui, sans-serif',
-    fontMono: '"JetBrains Mono", ui-monospace, monospace',
-    fontNum: '"JetBrains Mono", ui-monospace, monospace',
+    radius: "10px",
+    fontDisplay: '"Baloo 2", "Familjen Grotesk", sans-serif',
+    fontUI: '"Familjen Grotesk", system-ui, sans-serif',
+    fontMono: '"Familjen Grotesk", system-ui, sans-serif',
+    fontNum: '"Baloo 2", "Familjen Grotesk", sans-serif',
     tracking: "-0.01em",
-    displayWeight: 600
+    displayWeight: 700
   },
   b: {
     radius: "10px",
@@ -105,12 +109,15 @@ function applyTheme(variant, mode, accent) {
     "--border": p.border,
     "--border-hi": p.borderHi,
     "--grid": p.grid,
-    "--accent": accent || p.accent,
+    // The old default green is stored in every saved profile; treat it as "not chosen".
+    "--accent": accent && accent !== "oklch(58% 0.18 145)" ? accent : p.accent,
     "--accent-soft": p.accentSoft,
     "--up": p.up,
     "--down": p.down,
     "--warn": p.warn,
     "--chip": p.chip,
+    "--in": p.in || "#2f7de1",
+    "--out": p.out || (mode === "dark" ? "#e76624" : "#e8662a"),
     "--radius": m.radius,
     "--font-ui": m.fontUI,
     "--font-mono": m.fontMono,

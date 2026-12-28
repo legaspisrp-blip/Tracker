@@ -129,12 +129,12 @@ function CalendarScreen() {
         all: "unset",
         cursor: "pointer",
         padding: "3px 8px",
-        fontSize: 10,
+        fontSize: 12,
         background: view === v ? "var(--panel)" : "transparent",
         color: view === v ? "var(--text)" : "var(--muted)",
         fontWeight: 600,
-        textTransform: "uppercase",
-        letterSpacing: "0.06em"
+        textTransform: "none",
+        letterSpacing: "0"
       }
     }, v))), view === "month" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(IconBtn, {
       icon: ICONS.arrowLeft,
@@ -177,9 +177,9 @@ function CalendarScreen() {
     key: d,
     style: {
       padding: "6px 10px",
-      fontSize: 10,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--muted)",
       fontWeight: 600,
       background: "var(--panel-alt)",
@@ -211,20 +211,20 @@ function CalendarScreen() {
     }, /*#__PURE__*/React.createElement("span", {
       style: {
         fontFamily: "var(--font-num)",
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: 700,
         color: isToday ? "var(--accent)" : "var(--text)"
       }
     }, d), total > 0 && /*#__PURE__*/React.createElement("span", {
       style: {
-        fontSize: 9,
+        fontSize: 12,
         fontFamily: "var(--font-mono)",
         color: "var(--muted)"
       }
     }, fmtMoneyShort(total))), events.slice(0, 3).map(e => /*#__PURE__*/React.createElement("div", {
       key: e.id,
       style: {
-        fontSize: 9.5,
+        fontSize: 12,
         padding: "2px 5px",
         background: `color-mix(in oklch, ${e.color}, transparent 85%)`,
         color: e.color,
@@ -236,7 +236,7 @@ function CalendarScreen() {
       }
     }, e.label)), events.length > 3 && /*#__PURE__*/React.createElement("span", {
       style: {
-        fontSize: 9,
+        fontSize: 12,
         color: "var(--muted)"
       }
     }, "+", events.length - 3, " more")));
@@ -249,13 +249,13 @@ function CalendarScreen() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      fontSize: 12
+      fontSize: 13
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
     style: {
-      fontSize: 9.5,
-      letterSpacing: "0.08em",
-      textTransform: "uppercase",
+      fontSize: 12,
+      letterSpacing: "0",
+      textTransform: "none",
       color: "var(--faint)",
       fontWeight: 600
     }
@@ -326,7 +326,7 @@ function CalendarScreen() {
       display: "flex",
       gap: 16,
       flexWrap: "wrap",
-      fontSize: 11,
+      fontSize: 12.5,
       color: "var(--muted)"
     }
   }, /*#__PURE__*/React.createElement("span", {
