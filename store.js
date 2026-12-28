@@ -174,7 +174,17 @@ function reducer(state, action) {
     // Load a private plan file. "replace" swaps recurring bills, debts and
     // still-pending planned items; logged transactions and accounts stay.
     case "IMPORT_PLAN": {
-      const p = action.plan, fresh = (list, add) => [...list, ...add.filter(x => !list.some(y => y.id === x.id))];
+      const p = action.plan;
+      if (action.mode === "fresh") {
+        // Only what the file holds. Preferences, invoice details and categories stay.
+        const { years, ...tax } = state.tax || {}, have = new Set(state.categories.map(c => c.id));
+        const out = { ...EMPTY_STATE, session: state.session, settings: state.settings, lastBackup: state.lastBackup, startedAt: nextStart(state), tax: { ...EMPTY_STATE.tax, ...tax },
+          categories: [...state.categories, ...EMPTY_STATE.categories.filter(c => !have.has(c.id))] };
+        for (const k of ["business", "reminders"]) if (state[k]) out[k] = state[k];
+        for (const k of ["incomeSources", "recurring", "debts", "plannedExpenses", "goals", "transactions", "payLog"]) if (p[k]) out[k] = p[k];
+        return out;
+      }
+      const fresh = (list, add) => [...list, ...add.filter(x => !list.some(y => y.id === x.id))];
       const swap = action.mode === "replace";
       return { ...state,
         incomeSources: fresh(state.incomeSources, p.incomeSources || []),
@@ -202,9 +212,11 @@ function reducer(state, action) {
     }
     case "IMPORT_STATE": {
       const p = action.payload || {};
-      return { ...EMPTY_STATE, ...p, session: { role: "owner", name: (p.session && p.session.name) || "" } };
+      // Restoring a backup belongs to the current start, so sync won't undo it.
+      const startedAt = action.exact ? p.startedAt : Math.max(p.startedAt || 0, state.startedAt || 0) || undefined;
+      return { ...EMPTY_STATE, ...p, startedAt, session: { role: "owner", name: (p.session && p.session.name) || "" } };
     }
-    case "RESET_ALL": return { ...EMPTY_STATE, session: state.session };
+    case "RESET_ALL": return { ...EMPTY_STATE, session: state.session, startedAt: nextStart(state) };
     case "BACKUP_NOW": return { ...state, lastBackup: Date.now() };
     default: return state;
   }
@@ -236,6 +248,9 @@ function relinkTx(state, tx) {
   if (tx.payKey && (out.payLog || {})[tx.payKey]) out = { ...out, payLog: { ...out.payLog, [tx.payKey]: { ...out.payLog[tx.payKey], actual: tx.amount, receivedDate: tx.date } } };
   return out;
 }
+// Marks a deliberate fresh start. In sync the newest start wins outright, so a
+// laptop that was switched off can't merge the old records back in.
+function nextStart(state) { return Math.max(Date.now(), (state.startedAt || 0) + 1); }
 function uid(prefix) { return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7); }
 function round2(n) { return Math.round(n * 100) / 100; }
 // Increase credit balance when charging a purchase to a credit account
@@ -439,7 +454,7 @@ function StoreProvider({ children }) {
     patchSection: (section, patch) => dispatch({ type: "PATCH_SECTION", section, patch }),
     setTaxYear: (year, q, patch) => dispatch({ type: "SET_TAX_YEAR", year, q, patch }),
     importPlan: (plan, mode) => dispatch({ type: "IMPORT_PLAN", plan, mode }),
-    importState: payload => dispatch({ type: "IMPORT_STATE", payload }),
+    importState: (payload, exact) => dispatch({ type: "IMPORT_STATE", payload, exact }),
     resetAll: () => dispatch({ type: "RESET_ALL" }),
     backupNow: () => dispatch({ type: "BACKUP_NOW" })
   }), []);

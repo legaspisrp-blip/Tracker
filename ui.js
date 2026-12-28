@@ -391,7 +391,7 @@ function Modal({
       position: "fixed",
       inset: 0,
       zIndex: 100,
-      background: "color-mix(in oklch, var(--bg), transparent 30%)",
+      background: "color-mix(in srgb, var(--bg), transparent 30%)",
       backdropFilter: "blur(2px)",
       display: "flex",
       alignItems: "center",

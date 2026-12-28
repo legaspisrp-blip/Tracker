@@ -111,6 +111,9 @@ Add a path to `ICONS` in `ui.js`. Reference by key in `<Glyph d={ICONS.yourKey} 
 ### The dollar rate
 `fx.js` asks Wise for the USD to PHP mid-market rate every minute while the page is visible. If Wise does not answer it uses the daily rate from open.er-api.com, then the last rate it saw. The page always says which one is showing. Wise documents this endpoint as needing sign-in, although it answers without one today, so keep the fallback. `settings.fxRate` in `store.js` is only the last resort.
 
+### Starting a year fresh
+Settings → Data → Load plan file → Clear and start fresh. It downloads a backup, then keeps only what the plan file holds. The state gets a `startedAt` stamp; in sync the newest stamp wins outright, so a laptop that was off can't merge the old records back.
+
 ### Change the recap film
 `motion/recap.html` is a [HyperFrames](https://github.com/heygen-com/hyperframes) composition: a 13-second GSAP timeline. Open it alone and it uses sample numbers; `recap.js` passes it the real month. The wallet itself is drawn in `wallet-art.js` and styled in `wallet.css`.
 

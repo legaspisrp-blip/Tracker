@@ -63,16 +63,20 @@ function CloudSync({ session }) {
           const mine = local(), remote = row && SyncMerge.shared(row.data);
           seen = row ? row.updated_at : null;
           const owner = baseOwner(), foreign = owner && owner !== uid; // someone else used this browser
-          if ((foreign || (!base && !SyncMerge.isBlank(mine) && remote)) && !SyncMerge.isBlank(mine))
+          const mineAt = mine.startedAt || 0, cloudAt = (remote && remote.startedAt) || 0; // see nextStart in store.js
+          const outdated = !!remote && cloudAt > mineAt;
+          if ((foreign || outdated || (!base && !SyncMerge.isBlank(mine) && remote)) && !SyncMerge.isBlank(mine))
             localStorage.setItem(PREMERGE_KEY, JSON.stringify({ at: Date.now(), state: live.current }));
           if (foreign) next = remote || SyncMerge.shared(EMPTY_STATE);
+          else if (outdated) { next = remote; toast("Ledger was started fresh on another device. This one now matches it; its old copy is in Settings → Data.", "success"); }
+          else if (remote && mineAt > cloudAt) next = mine;
           else if (!remote || (SyncMerge.isBlank(remote) && !base)) next = mine;
           else if (SyncMerge.isBlank(mine) && !base) next = remote;
           else {
             next = SyncMerge.merge(base && base.data, mine, remote);
             if (!base && !SyncMerge.same(next, remote)) toast("Combined this device's data with the cloud copy. The old copy is in Settings → Data.", "success");
           }
-          if (!SyncMerge.same(next, mine)) actions.importState(next);
+          if (!SyncMerge.same(next, mine)) actions.importState(next, true);
           if (remote && SyncMerge.same(next, remote)) { remember(next, seen); break; }
         }
         const at = await sbWriteRow(uid, next, seen);
@@ -101,7 +105,7 @@ function CloudSync({ session }) {
     const onStorage = ev => {    // another tab of this browser
       if (ev.key === BASE_KEY) eng.base = readBase(uid);
       if (ev.key === LS_KEY && ev.newValue) {
-        try { const s = JSON.parse(ev.newValue); if (!SyncMerge.same(s, live.current)) actions.importState(s); } catch (e) {}
+        try { const s = JSON.parse(ev.newValue); if (!SyncMerge.same(s, live.current)) actions.importState(s, true); } catch (e) {}
       }
     };
     document.addEventListener("visibilitychange", onShow);

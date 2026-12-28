@@ -107,18 +107,35 @@
       if (!f) return;
       f.text().then(t => { const p = JSON.parse(t); if (!p.ledgerPlan) throw 0; setPlan(p); }).catch(() => toast("That isn't a Ledger plan file.", "error"));
     };
-    const run = mode => { actions.importPlan(plan, mode); toast("Plan loaded.", "success"); setPlan(null); };
-    const has = state.recurring.length + state.debts.length > 0;
+    const { computed } = useStore(), sync = useSyncStatus(), has = !computed.isEmpty;
+    // A fresh start replaces the cloud copy too, so the backup must hold everything in it.
+    const ready = !window.LEDGER_UID || sync.phase === "synced";
+    const run = mode => {
+      if (mode === "fresh" && has) {
+        downloadBackup(state); actions.backupNow();
+        try { localStorage.setItem(PREMERGE_KEY, JSON.stringify({ at: Date.now(), state })); } catch (e) { console.warn("Ledger: no room for a local copy", e); }
+      }
+      actions.importPlan(plan, mode); toast(mode === "fresh" && has ? "Started fresh. Your old records are in the backup that just downloaded." : "Plan loaded.", "success"); setPlan(null);
+    };
+    const n = (x, one, many) => x + " " + (x === 1 ? one : many);
     return h(F, null, h("input", { ref: input, type: "file", accept: ".json,application/json", onChange: read, style: { display: "none" }, "data-plan": true }), h(Button, { icon: ICONS.upload, onClick: () => input.current.click() }, "Load plan file"),
-      plan && h(Modal, { open: true, onClose: () => setPlan(null), title: "Load " + (plan.name || "plan"), footer: h(F, null, h(Button, { variant: "ghost", onClick: () => setPlan(null) }, "Cancel"), has && h(Button, { onClick: () => run("add") }, "Add alongside"), h(Button, { variant: "primary", onClick: () => run("replace") }, has ? "Replace bills and loans" : "Load plan")) },
-        h("div", { style: { fontSize: 13, lineHeight: 1.7, textAlign: "left" } }, "Brings in ", plan.incomeSources.length, " income sources, ", plan.recurring.length, " monthly bills, ", plan.debts.length, " loans and ", plan.goals.length, " savings goals.", has && h("p", null, "You already have ", state.recurring.length, " recurring items and ", state.debts.length, " loans. ", h("strong", null, "Replace"), " swaps them for the ones in the file, which avoids duplicates. Your transactions, accounts and goals stay either way."))));
+      plan && h(Modal, { open: true, width: 600, onClose: () => setPlan(null), title: "Load " + (plan.name || "plan"), footer: h(F, null, h(Button, { variant: "ghost", onClick: () => setPlan(null) }, "Cancel"), has ? h(F, null, h(Button, { onClick: () => run("replace") }, "Keep my records"), h(Button, { variant: "primary", disabled: !ready, onClick: () => run("fresh") }, "Clear and start fresh")) : h(Button, { variant: "primary", onClick: () => run("replace") }, "Load plan")) },
+        h("div", { style: { fontSize: 14, lineHeight: 1.6, textAlign: "left" } }, "Brings in ", plan.incomeSources.length, " income sources, ", plan.recurring.length, " monthly bills, ", plan.debts.length, " loans and ", plan.goals.length, " savings goals.",
+          has && h(F, null,
+            h("p", null, h("strong", null, "Clear and start fresh"), " removes everything recorded now, on every device: ", [n(state.transactions.length, "transaction", "transactions"), n(state.debts.length, "loan", "loans"), n(state.creditAccounts.length, "credit account", "credit accounts"), n(state.cashAccounts.length, "cash account", "cash accounts"), n(state.invoices.length, "invoice", "invoices")].join(", "), ", plus bills, budgets and goals. A backup downloads first. Your settings and invoice details stay."),
+            h("p", null, h("strong", null, "Keep my records"), " only swaps your monthly bills and loans for the ones in the file."),
+            !ready && h("div", { className: "lx-note bad" }, "Waiting for this laptop to sync, so the backup includes everything. If it stays stuck, tap the sync button at the top.")))));
+  }
+  function downloadBackup(state) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" })), a = document.createElement("a");
+    a.href = url; a.download = "ledger-backup-" + todayISO() + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   function BackupCard() {
     const { actions } = useStore(), toast = useToast(), [ask, setAsk] = useState(false);
     let b = null; try { b = JSON.parse(localStorage.getItem(PREMERGE_KEY)); } catch (e) {}
     return h("div", { className: "lx", style: { padding: "0 0 4px", gap: 12 } }, h("div", { className: "lx-row lx-wrap" }, h(ImportPlanButton, null), h("span", { className: "lx-small lx-muted" }, "Sources, bills and loans from a sheet")),
-      b && h("div", { className: "lx-note" }, "This device's data from before it was combined with the cloud, " + new Date(b.at).toLocaleString("en-PH") + ". ", h(Button, { size: "sm", onClick: () => setAsk(true) }, "Restore it")),
+      b && h("div", { className: "lx-note" }, "An older copy of this device's data, from " + new Date(b.at).toLocaleString("en-PH") + ". ", h(Button, { size: "sm", onClick: () => setAsk(true) }, "Restore it")),
       h(ConfirmDialog, { open: ask, onClose: () => setAsk(false), danger: true, title: "Restore the older copy?", body: "It replaces what you see now, here and in the cloud. Download a backup first if you're unsure.", confirmLabel: "Restore older copy", onConfirm: () => { actions.importState(b.state); toast("Older copy restored.", "success"); } }));
   }
-  Object.assign(window, { ReminderRunner, ReminderBell, NeedsAttention, RemindersSection, BusinessSection, ImportPlanButton, BackupCard });
+  Object.assign(window, { ReminderRunner, ReminderBell, NeedsAttention, RemindersSection, BusinessSection, ImportPlanButton, BackupCard, downloadBackup });
 })();
