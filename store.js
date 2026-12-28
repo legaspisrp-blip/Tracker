@@ -32,7 +32,7 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
-  incomeSources: [], payLog: {}, receipts: [], invoices: [],
+  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], invoices: [],
   business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
   tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0
@@ -93,8 +93,13 @@ function reducer(state, action) {
     case "DELETE_BUDGET": return { ...state, budgets: state.budgets.filter(b => b.id !== action.id) };
     case "ADD_GOAL": return { ...state, goals: [...state.goals, { id: uid("goal"), saved: 0, ...action.payload }] };
     case "UPDATE_GOAL": return { ...state, goals: state.goals.map(g => g.id === action.id ? { ...g, ...action.patch } : g) };
-    case "CONTRIBUTE_GOAL": return { ...state, goals: state.goals.map(g => g.id === action.id ? { ...g, saved: (g.saved || 0) + action.amount } : g) };
-    case "DELETE_GOAL": return { ...state, goals: state.goals.filter(g => g.id !== action.id) };
+    // Savings log (goals.js). Each entry carries its effect on the goal's total.
+    case "SAVE_SAVING": case "DELETE_SAVING": {
+      const log = state.savingsLog || [], old = log.find(e => e.id === (action.entry ? action.entry.id : action.id)), next = action.entry;
+      const shift = (goals, e, sign) => !e || e.kind === "move" ? goals : goals.map(g => g.id === e.goalId ? { ...g, saved: round2((g.saved || 0) + sign * (e.kind === "in" ? e.amount : -e.amount)) } : g);
+      return { ...state, goals: shift(shift(state.goals, old, -1), next, 1), savingsLog: !next ? log.filter(e => e !== old) : old ? log.map(e => e === old ? next : e) : [...log, next] };
+    }
+    case "DELETE_GOAL": return { ...state, goals: state.goals.filter(g => g.id !== action.id), savingsLog: (state.savingsLog || []).filter(e => e.goalId !== action.id) };
     case "ADD_RECURRING": return { ...state, recurring: [...state.recurring, { id: uid("rec"), lastGenerated: null, ...action.payload }] };
     case "UPDATE_RECURRING": return { ...state, recurring: state.recurring.map(r => r.id === action.id ? { ...r, ...action.patch } : r) };
     case "DELETE_RECURRING": return { ...state, recurring: state.recurring.filter(r => r.id !== action.id) };
@@ -428,7 +433,8 @@ function StoreProvider({ children }) {
     deleteBudget: id => dispatch({ type: "DELETE_BUDGET", id }),
     addGoal: p => dispatch({ type: "ADD_GOAL", payload: p }),
     updateGoal: (id, patch) => dispatch({ type: "UPDATE_GOAL", id, patch }),
-    contributeGoal: (id, amount) => dispatch({ type: "CONTRIBUTE_GOAL", id, amount }),
+    saveSaving: entry => dispatch({ type: "SAVE_SAVING", entry }),
+    deleteSaving: id => dispatch({ type: "DELETE_SAVING", id }),
     deleteGoal: id => dispatch({ type: "DELETE_GOAL", id }),
     addRecurring: p => dispatch({ type: "ADD_RECURRING", payload: p }),
     updateRecurring: (id, patch) => dispatch({ type: "UPDATE_RECURRING", id, patch }),

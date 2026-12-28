@@ -190,3 +190,10 @@
 .rcpt-i { flex: none; padding: 4px; border-radius: 6px; color: var(--faint); display: inline-flex; } .rcpt-i.on { color: var(--up); } .rcpt-i:hover { background: var(--chip); color: var(--text); }
 .lx-bill.file { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .lx-bill .lx-name { flex: 1; min-width: 0; }
+/* Goals and savings log */
+.sv-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; } .sv-goal { display: flex; flex-direction: column; gap: 12px; } .sv-n { font: 700 28px/1.1 var(--font-display); }
+.sv-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 18px; align-items: start; }
+.sv-places { padding: 4px 10px 12px; } .sv-places > button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px; border-radius: 10px; } .sv-places > button:hover { background: var(--panel-alt); } .sv-places > button[aria-pressed="true"] { background: var(--accent-soft); } .sv-places > button:focus-visible { outline: 2px solid var(--accent); } .sv-places .lx-meter { margin: 0; display: flex; }
+.sv-m { margin: 0; padding: 12px 18px 6px; font: 600 14px var(--font-display); color: var(--muted); } .sv-d { width: 52px; flex: none; }
+.sv-in { width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-alt); color: var(--text); font: 13.5px var(--font-ui); } .sv-in:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+@media (max-width: 1000px) { .sv-two { grid-template-columns: minmax(0, 1fr); } }

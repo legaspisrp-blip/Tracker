@@ -306,10 +306,13 @@ function GoalForm({
   goal
 }) {
   const {
-    actions
+    actions,
+    state
   } = useStore();
   const toast = useToast();
   const editing = !!goal;
+  // Once a goal has log entries, its total only changes through them.
+  const logged = editing && (state.savingsLog || []).some(e => e.goalId === goal.id);
   const [form, setForm] = useState(goal || {
     name: "",
     target: "",
@@ -341,6 +344,7 @@ function GoalForm({
       target: Number(form.target),
       saved: Number(form.saved) || 0
     };
+    if (logged) delete payload.saved;
     if (editing) {
       actions.updateGoal(goal.id, payload);
       toast("Goal updated.", "success");
@@ -393,7 +397,7 @@ function GoalForm({
     min: "0",
     value: form.target,
     onChange: v => set("target", v)
-  })), /*#__PURE__*/React.createElement(Field, {
+  })), !logged && /*#__PURE__*/React.createElement(Field, {
     label: "Already saved (\u20B1)"
   }, /*#__PURE__*/React.createElement(Input, {
     type: "number",
@@ -416,248 +420,6 @@ function GoalForm({
     rows: 2
   }))));
 }
-function ContributeGoalModal({
-  open,
-  onClose,
-  goal
-}) {
-  const {
-    actions
-  } = useStore();
-  const toast = useToast();
-  const [amount, setAmount] = useState("");
-  useEffect(() => {
-    if (open) setAmount("");
-  }, [open]);
-  if (!goal) return null;
-  const save = () => {
-    const n = Number(amount);
-    if (!n || n <= 0) {
-      toast("Enter an amount.", "error");
-      return;
-    }
-    actions.contributeGoal(goal.id, n);
-    toast(`Added ${fmtMoney(n)} to "${goal.name}".`, "success");
-    onClose();
-  };
-  return /*#__PURE__*/React.createElement(Modal, {
-    open: open,
-    onClose: onClose,
-    title: `Contribute · ${goal?.name}`,
-    width: 420,
-    footer: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Button, {
-      variant: "ghost",
-      onClick: onClose
-    }, "Cancel"), /*#__PURE__*/React.createElement(Button, {
-      variant: "primary",
-      onClick: save
-    }, "Add contribution"))
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: "flex",
-      flexDirection: "column",
-      gap: 12
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      padding: 10,
-      background: "var(--panel-alt)",
-      border: "1px solid var(--border)",
-      fontSize: 13,
-      borderRadius: "var(--radius)"
-    }
-  }, "Saved ", /*#__PURE__*/React.createElement(Num, {
-    weight: 700
-  }, fmtMoney(goal.saved || 0)), " of ", /*#__PURE__*/React.createElement(Num, {
-    weight: 700
-  }, fmtMoney(goal.target)), " \xB7 ", fmtPct((goal.saved || 0) / goal.target, 1)), /*#__PURE__*/React.createElement(Field, {
-    label: "Amount to add (\u20B1)",
-    required: true
-  }, /*#__PURE__*/React.createElement(Input, {
-    type: "number",
-    mono: true,
-    step: "0.01",
-    min: "0",
-    value: amount,
-    onChange: setAmount,
-    autoFocus: true
-  }))));
-}
-function GoalsScreen() {
-  const {
-    state,
-    actions
-  } = useStore();
-  const toast = useToast();
-  const [editGoal, setEditGoal] = useState(null);
-  const [showAdd, setShowAdd] = useState(false);
-  const [confirmDel, setConfirmDel] = useState(null);
-  const [contribute, setContribute] = useState(null);
-  if (state.goals.length === 0) {
-    return /*#__PURE__*/React.createElement("div", {
-      style: {
-        padding: 14
-      }
-    }, /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement(Empty, {
-      icon: ICONS.goals,
-      title: "No savings goals yet",
-      body: "Track emergency fund, laptop fund, travel \u2014 anything you're saving toward.",
-      action: /*#__PURE__*/React.createElement(Button, {
-        variant: "primary",
-        icon: ICONS.plus,
-        onClick: () => setShowAdd(true)
-      }, "Add your first goal"),
-      padding: 80
-    })), /*#__PURE__*/React.createElement(GoalForm, {
-      open: showAdd,
-      onClose: () => setShowAdd(false)
-    }));
-  }
-  return /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: "flex",
-      flexDirection: "column",
-      gap: 12,
-      padding: 14
-    }
-  }, /*#__PURE__*/React.createElement(Panel, {
-    title: "Savings goals",
-    action: /*#__PURE__*/React.createElement(Button, {
-      icon: ICONS.plus,
-      variant: "primary",
-      onClick: () => setShowAdd(true)
-    }, "Add goal")
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      padding: 16,
-      display: "grid",
-      gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-      gap: 12
-    }
-  }, state.goals.map(g => {
-    const pct = (g.saved || 0) / g.target;
-    const remaining = g.target - (g.saved || 0);
-    return /*#__PURE__*/React.createElement("div", {
-      key: g.id,
-      style: {
-        padding: 14,
-        border: "1px solid var(--border)",
-        background: "var(--panel-alt)",
-        borderRadius: "var(--radius)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 10
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "flex-start"
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        minWidth: 0
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontFamily: "var(--font-display)",
-        fontWeight: 700,
-        fontSize: 15,
-        letterSpacing: "var(--tracking)"
-      }
-    }, g.name), g.deadline && /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 12,
-        color: "var(--muted)",
-        fontFamily: "var(--font-mono)",
-        marginTop: 2
-      }
-    }, "Deadline: ", fmtDate(g.deadline, {
-      year: true
-    })), g.note && /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 12.5,
-        color: "var(--muted)",
-        marginTop: 2
-      }
-    }, g.note)), /*#__PURE__*/React.createElement(Chip, {
-      tone: pct >= 1 ? "up" : pct > 0.5 ? "accent" : "muted"
-    }, fmtPct(pct, 0))), /*#__PURE__*/React.createElement("div", {
-      style: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "baseline"
-      }
-    }, /*#__PURE__*/React.createElement(Num, {
-      weight: 600,
-      size: 20
-    }, fmtMoney(g.saved || 0)), /*#__PURE__*/React.createElement("span", {
-      style: {
-        fontSize: 12.5,
-        color: "var(--muted)",
-        fontFamily: "var(--font-mono)"
-      }
-    }, "of ", fmtMoney(g.target))), /*#__PURE__*/React.createElement(ProgressBar, {
-      value: g.saved || 0,
-      max: g.target,
-      color: "var(--accent)",
-      height: 6
-    }), /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 12,
-        color: "var(--muted)",
-        fontFamily: "var(--font-mono)"
-      }
-    }, "Need ", /*#__PURE__*/React.createElement(Num, {
-      weight: 600,
-      color: "var(--text)"
-    }, fmtMoney(Math.max(0, remaining))), " more"), /*#__PURE__*/React.createElement("div", {
-      style: {
-        display: "flex",
-        gap: 6
-      }
-    }, /*#__PURE__*/React.createElement(Button, {
-      size: "sm",
-      variant: "primary",
-      onClick: () => setContribute(g),
-      style: {
-        flex: 1,
-        justifyContent: "center"
-      },
-      icon: ICONS.plus
-    }, "Contribute"), /*#__PURE__*/React.createElement(IconBtn, {
-      icon: ICONS.edit,
-      onClick: () => setEditGoal(g)
-    }), /*#__PURE__*/React.createElement(IconBtn, {
-      icon: ICONS.trash,
-      onClick: () => setConfirmDel(g),
-      danger: true
-    })));
-  }))), /*#__PURE__*/React.createElement(GoalForm, {
-    open: showAdd || !!editGoal,
-    onClose: () => {
-      setShowAdd(false);
-      setEditGoal(null);
-    },
-    goal: editGoal
-  }), /*#__PURE__*/React.createElement(ContributeGoalModal, {
-    open: !!contribute,
-    onClose: () => setContribute(null),
-    goal: contribute
-  }), /*#__PURE__*/React.createElement(ConfirmDialog, {
-    open: !!confirmDel,
-    onClose: () => setConfirmDel(null),
-    title: "Delete goal?",
-    body: /*#__PURE__*/React.createElement(React.Fragment, null, "Remove ", /*#__PURE__*/React.createElement("strong", null, confirmDel?.name), "?"),
-    confirmLabel: "Delete",
-    danger: true,
-    onConfirm: () => {
-      actions.deleteGoal(confirmDel.id);
-      toast("Goal deleted.", "success");
-    }
-  }));
-}
-
 // ---------------------------------------------------------------------------
 // RECURRING (subscriptions + bills)
 // ---------------------------------------------------------------------------
@@ -1068,8 +830,6 @@ Object.assign(window, {
   BudgetForm,
   BudgetsScreen,
   GoalForm,
-  GoalsScreen,
-  ContributeGoalModal,
   RecurringForm,
   RecurringScreen
 });

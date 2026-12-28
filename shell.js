@@ -493,7 +493,7 @@ function PageHeader({
     forecast: "Where your cash goes over the next 60 days.",
     coach: "What to cut, what to fix, and what's fine.",
     budgets: "A cap for each category, and how fast you're using it.",
-    goals: "What you're saving for.",
+    goals: "What you're saving for, and where you keep it.",
     subscriptions: "Bills and income that repeat every month.",
     report: "Statements you can print or export.",
     settings: "Profile, reminders, categories, accounts and backups."

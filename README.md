@@ -117,6 +117,9 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Receipts
 `receipt-reader.js` reads PDF receipts in the browser with PDF.js and looks for a receipt, reference, transaction or invoice number, the amount and the date. Add a biller's wording to `LABELS` if its number is missed. `receipts.js` stores them in `state.receipts`; files go to the same private bucket as invoices. Photos and scans have no text to read, so their number is typed in. A payment record made in Ledger is marked as the payer's own, not an official receipt.
 
+### Savings log
+`goals.js` keeps `state.savingsLog`: money added, taken out or moved, with its date and place. It shows only on the Goals page and never creates transactions.
+
 ### Change the recap film
 `motion/recap.html` is a [HyperFrames](https://github.com/heygen-com/hyperframes) composition: a 13-second GSAP timeline. Open it alone and it uses sample numbers; `recap.js` passes it the real month. The wallet itself is drawn in `wallet-art.js` and styled in `wallet.css`.
 
