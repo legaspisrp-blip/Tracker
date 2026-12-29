@@ -367,7 +367,11 @@ function computeStats(state, options) {
   const dailyBurn = dayOfMonth ? monthExpense / dayOfMonth : 0;
   const survivalDays = dailyBurn ? Math.floor(cashOnHand / dailyBurn) : null;
   const upcoming = buildUpcoming(state, now);
-  const health = computeHealth({ monthIncome, monthExpense, monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate });
+  // Pay and bills still to come this month count too, so the score isn't thrown
+  // off before the first payday is logged.
+  const monthKey = dateISO(now).slice(0, 7), plannedIncome = Money.periodsFor(state, monthKey + "-01", dateISO(new Date(year, month + 1, 0))).reduce((s, p) => s + (p.received ? 0 : p.amount), 0);
+  const plannedBills = Money.billsFor(state, monthKey, dateISO(new Date())).reduce((s, b) => s + (b.skipped || b.paid ? 0 : b.amount), 0);
+  const health = computeHealth({ monthIncome, monthExpense, incomeBase: monthIncome + plannedIncome, monthlyNeed: Math.max(dailyBurn * 30, monthExpense + plannedBills), monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate });
   return {
     now, year, month, cashOnHand, savingsOutside, monthIncome, monthExpense, net, savingsRate,
     lastMonthIncome, lastMonthExpense, incomeTrend, expenseTrend,
@@ -396,11 +400,11 @@ function buildUpcoming(state, now) {
   }
   return items.sort((x, y) => x.date.localeCompare(y.date));
 }
-function computeHealth({ monthIncome, monthExpense, monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate }) {
+function computeHealth({ monthIncome, monthExpense, incomeBase, monthlyNeed, monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate }) {
   if (!monthIncome && !monthExpense && !cashOnHand) return null;
-  const dti = monthIncome ? monthlyDebtObligation / monthIncome : 1;
-  const reserveMonths = dailyBurn ? cashOnHand / (dailyBurn * 30) : 0;
-  const dtiScore = Math.max(0, 100 - dti / 0.36 * 100);
+  const dti = incomeBase ? monthlyDebtObligation / incomeBase : monthlyDebtObligation ? null : 0;
+  const reserveMonths = monthlyNeed ? Math.max(0, cashOnHand / monthlyNeed) : cashOnHand > 0 ? 3 : 0;
+  const dtiScore = dti == null ? 0 : Math.max(0, 100 - dti / 0.36 * 100);
   const savingsScore = savingsRate != null ? Math.min(100, Math.max(0, savingsRate * 250)) : 50;
   const reserveScore = Math.min(100, reserveMonths / 3 * 100);
   const utilScore = Math.max(0, 100 - creditUtilization * 333);

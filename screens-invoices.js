@@ -35,7 +35,8 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
     const f = document.createElement("iframe");
     f.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
     f.srcdoc = html;
-    f.onload = () => {
+    f.onload = async () => {
+      try { await f.contentDocument.fonts.ready; } catch (e) {}
       // Browsers name the PDF after the page that opened the print dialog.
       const was = document.title, title = f.contentDocument.title;
       document.title = title; f.contentWindow.focus(); f.contentWindow.print(); document.title = was; window.focus();

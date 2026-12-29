@@ -166,3 +166,6 @@ Switch role: sign out from the sidebar's user card.
 ## License
 
 Personal use. No license declared — add your own (MIT recommended) before publishing.
+
+### Monthly reports
+`report-print.js` works out one month (`monthStats`, `monthPlan`) for every report tab and for the printed report. An item counts in the month it was paid, or the month it is due while unpaid.

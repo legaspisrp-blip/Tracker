@@ -10,6 +10,8 @@ function ReportScreen({ userRole, session }) {
   const toast = useToast();
   const [tab, setTab] = useState("income-statement");
   const [sending, setSending] = useState(false);
+  const today = todayISO(), fxRate = useFx().rate, [month, setMonth] = useState(() => reportMonth(state, today));
+  const stats = useMemo(() => monthStats(state, month, today), [state, month, today]);
 
   const isAssistant = userRole === "assistant";
 
@@ -24,20 +26,20 @@ function ReportScreen({ userRole, session }) {
       const assistantName = session?.user?.email || "Assistant";
       const now = new Date();
       const monthName = now.toLocaleDateString("en-PH", { month: "long", year: "numeric" });
-      const income = state.transactions.filter(t => t.kind === "income").reduce((s, t) => s + t.amount, 0);
-      const expenses = state.transactions.filter(t => t.kind === "expense").reduce((s, t) => s + t.amount, 0);
-      const pending = (state.plannedExpenses || []).filter(e => e.status !== "completed").length;
+      const income = computed.monthIncome;
+      const expenses = computed.monthExpense;
+      const pending = monthPlan(state, today.slice(0, 7), today, fxRate).unpaid.length;
       const reportContent = [
         "LEDGER REPORT - " + monthName,
         "==================================",
-        "Transactions logged: " + state.transactions.length,
+        "Transactions logged: " + computed.transactionsThisMonth.length,
         "Total income: PHP " + income.toLocaleString("en-PH", { minimumFractionDigits: 2 }),
         "Total expenses: PHP " + expenses.toLocaleString("en-PH", { minimumFractionDigits: 2 }),
         "Net: PHP " + (income - expenses).toLocaleString("en-PH", { minimumFractionDigits: 2 }),
         "Pending planned expenses: " + pending,
         "",
         "Recent transactions:",
-        ...state.transactions.slice(-5).reverse().map(t =>
+        ...[...computed.transactionsThisMonth].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map(t =>
           (t.date || "") + " - " + t.particular + " - PHP " + (t.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 })
         )
       ].join("\n");
@@ -69,8 +71,8 @@ function ReportScreen({ userRole, session }) {
             "Click the button below to send a summary report of all logged transactions to the owner."
           ),
           /*#__PURE__*/React.createElement("div", { style: { fontSize: 13, color: "var(--faint)" } },
-            state.transactions.length, " transactions · ",
-            (state.plannedExpenses || []).filter(e => e.status !== "completed").length, " pending planned expenses"
+            computed.transactionsThisMonth.length, " transactions this month · ",
+            monthPlan(state, today.slice(0, 7), today, fxRate).unpaid.length, " bills still unpaid this month"
           ),
           /*#__PURE__*/React.createElement(Button, {
             variant: "primary",
@@ -96,7 +98,7 @@ function ReportScreen({ userRole, session }) {
       padding: 80
     })));
   }
-  const onPrint = () => window.print();
+  const onPrint = () => printPage(reportHTML(state, month, today, fxRate));
   return /*#__PURE__*/React.createElement("div", {
     style: {
       padding: 14,
@@ -110,6 +112,8 @@ function ReportScreen({ userRole, session }) {
       display: "flex",
       alignItems: "flex-start",
       justifyContent: "space-between",
+      flexWrap: "wrap",
+      gap: 14,
       borderBottom: "1px solid var(--border)"
     }
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
@@ -120,7 +124,7 @@ function ReportScreen({ userRole, session }) {
       textTransform: "none",
       fontWeight: 600
     }
-  }, "End-of-month reports \xB7 personal"), /*#__PURE__*/React.createElement("h1", {
+  }, "Report for"), /*#__PURE__*/React.createElement("h1", {
     style: {
       margin: "8px 0 0",
       fontFamily: "var(--font-display)",
@@ -129,53 +133,53 @@ function ReportScreen({ userRole, session }) {
       letterSpacing: "var(--tracking)",
       lineHeight: 1
     }
-  }, new Date().toLocaleDateString("en-PH", {
-    month: "long",
-    year: "numeric"
-  })), /*#__PURE__*/React.createElement("div", {
+  }, monthLabel(month)), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 13,
       color: "var(--muted)",
       marginTop: 6,
       fontFamily: "var(--font-mono)"
     }
-  }, "4 reports \xB7 auto-generated from your real data \xB7 ", computed.transactionsThisMonth.length, " transactions")), /*#__PURE__*/React.createElement("div", {
+  }, stats.transactionsThisMonth.length + (stats.transactionsThisMonth.length === 1 ? " transaction" : " transactions"))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
+      flexWrap: "wrap",
+      alignItems: "center",
       gap: 6
     }
-  }, /*#__PURE__*/React.createElement(Button, {
+  }, React.createElement(Stepper, { label: monthLabel(month), onPrev: () => setMonth(Money.shiftMonth(month, -1)), onNext: () => setMonth(Money.shiftMonth(month, 1)), onToday: month === today.slice(0, 7) ? null : () => setMonth(today.slice(0, 7)) }), /*#__PURE__*/React.createElement(Button, {
     icon: ICONS.download,
     onClick: () => downloadCSV(state.transactions, state)
-  }, "CSV \xB7 all txns"), /*#__PURE__*/React.createElement(Button, {
+  }, "All transactions as CSV"), /*#__PURE__*/React.createElement(Button, {
     icon: ICONS.download,
     variant: "primary",
     onClick: onPrint
-  }, "Print / Save as PDF"))), /*#__PURE__*/React.createElement("div", {
+  }, "Print or save as PDF"))), /*#__PURE__*/React.createElement("div", {
+    className: "rp-tabs",
     style: {
       display: "flex",
       borderBottom: "1px solid var(--border)"
     }
   }, [{
     id: "income-statement",
-    label: "1 · Income Statement",
-    sub: "Inflows − Outflows"
+    label: "Income statement",
+    sub: "Money in, minus money out"
   }, {
     id: "ledger",
-    label: "2 · Personal Ledger",
+    label: "Personal ledger",
     sub: "Every transaction"
   }, {
     id: "cash-flow",
-    label: "3 · Cash Flow Report",
-    sub: "Opening → closing"
+    label: "Cash flow",
+    sub: "Cash at the start and end"
   }, {
     id: "expected-actual",
-    label: "Expected vs Actual",
-    sub: "Forecast accuracy"
+    label: "Planned and actual",
+    sub: "What was paid, what wasn't"
   }, {
     id: "summary",
-    label: "4 · Health Summary",
-    sub: "Score + advice"
+    label: "Health summary",
+    sub: "Your score and advice"
   }].map(t => /*#__PURE__*/React.createElement("button", {
     key: t.id,
     onClick: () => setTab(t.id),
@@ -203,17 +207,14 @@ function ReportScreen({ userRole, session }) {
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
-  }, t.sub))))), tab === "income-statement" && /*#__PURE__*/React.createElement(IncomeStatement, null), tab === "ledger" && /*#__PURE__*/React.createElement(PersonalLedger, null), tab === "cash-flow" && /*#__PURE__*/React.createElement(CashFlow, null), tab === "summary" && /*#__PURE__*/React.createElement(HealthSummary, null), tab === "expected-actual" && /*#__PURE__*/React.createElement(ExpectedActualReport, null));
+  }, t.sub))))), tab === "income-statement" && /*#__PURE__*/React.createElement(IncomeStatement, { computed: stats }), tab === "ledger" && /*#__PURE__*/React.createElement(PersonalLedger, { computed: stats }), tab === "cash-flow" && /*#__PURE__*/React.createElement(CashFlow, { computed: stats }), tab === "summary" && /*#__PURE__*/React.createElement(HealthSummary, { computed: stats }), tab === "expected-actual" && /*#__PURE__*/React.createElement(ExpectedActualReport, { month }));
 }
 
 // ============================================================================
 // REPORT 1 · Income Statement
 // ============================================================================
-function IncomeStatement() {
-  const {
-    state,
-    computed
-  } = useStore();
+function IncomeStatement({ computed }) {
+  const { state } = useStore();
   const inc = computed.monthIncome;
   const exp = computed.monthExpense;
   const surplus = inc - exp;
@@ -447,15 +448,12 @@ function IncomeStatement() {
 // ============================================================================
 // REPORT 2 · Personal Ledger
 // ============================================================================
-function PersonalLedger() {
-  const {
-    state,
-    computed
-  } = useStore();
+function PersonalLedger({ computed }) {
+  const { state } = useStore();
   const rows = [...computed.transactionsThisMonth].sort((a, b) => a.date.localeCompare(b.date));
   // Opening balance: cash on hand minus net of this month's transactions
   const netThisMonth = rows.reduce((s, r) => s + (r.kind === "income" ? r.amount : -r.amount), 0);
-  const opening = computed.cashOnHand - netThisMonth;
+  const opening = computed.opening;
   let bal = opening;
   return /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -662,15 +660,12 @@ function PersonalLedger() {
 // ============================================================================
 // REPORT 3 · Cash Flow
 // ============================================================================
-function CashFlow() {
-  const {
-    state,
-    computed
-  } = useStore();
+function CashFlow({ computed }) {
+  const { state } = useStore();
   const inc = computed.monthIncome;
   const exp = computed.monthExpense;
-  const opening = computed.cashOnHand - (inc - exp);
-  const close = computed.cashOnHand;
+  const opening = computed.opening;
+  const close = computed.closing;
   const byCat = computed.byCategory;
   const Line = ({
     label,
@@ -813,11 +808,8 @@ function CashFlow() {
 // ============================================================================
 // REPORT 4 · Health Summary
 // ============================================================================
-function HealthSummary() {
-  const {
-    state,
-    computed
-  } = useStore();
+function HealthSummary({ computed }) {
+  const { state } = useStore();
   const H = computed.health;
   const insights = generateInsights(state, computed);
   const warnings = insights.filter(i => i.kind === "warn");
@@ -843,7 +835,7 @@ function HealthSummary() {
       fontWeight: "var(--display-weight)",
       letterSpacing: "var(--tracking)"
     }
-  }, "Behavior, debt, and what to do next"), H && /*#__PURE__*/React.createElement("div", {
+  }, "Your score, and what to do next"), H && /*#__PURE__*/React.createElement("div", {
     style: {
       display: "grid",
       gridTemplateColumns: "repeat(4, 1fr)",
@@ -851,16 +843,16 @@ function HealthSummary() {
       marginTop: 16
     }
   }, /*#__PURE__*/React.createElement(MiniBox, {
-    label: "Composite score",
+    label: "Health score",
     value: `${H.composite} / 100`,
     accent: true
   }), /*#__PURE__*/React.createElement(MiniBox, {
     label: "Status",
     value: H.rating
   }), /*#__PURE__*/React.createElement(MiniBox, {
-    label: "DTI ratio",
-    value: fmtPct(H.dti, 1),
-    color: H.dti > 0.36 ? "var(--down)" : "var(--up)"
+    label: "Loan payments, share of income",
+    value: H.dti == null ? "—" : fmtPct(H.dti, 1),
+    color: H.dti == null ? "var(--text)" : H.dti > 0.36 ? "var(--down)" : "var(--up)"
   }), /*#__PURE__*/React.createElement(MiniBox, {
     label: "Savings rate",
     value: H.savingsRate != null ? fmtPct(H.savingsRate, 1) : "—",
@@ -921,121 +913,20 @@ function HealthSummary() {
 }
 
 // ---------------------------------------------------------------------------
-// ExpectedActualReport — 5th report tab
+// Expected vs actual, for one month (numbers from monthPlan)
 // ---------------------------------------------------------------------------
-function ExpectedActualReport() {
-  const { state } = useStore();
-  const fxRate = useFx().rate;
-  const toPHP = (amount, currency) => (currency && currency.toUpperCase() === "USD") ? (amount || 0) * fxRate : (amount || 0);
-  const incomes = state.expectedIncome || [];
-  const expenses = state.plannedExpenses || [];
-
-  const expIncome = incomes.reduce((s, e) => s + toPHP(e.amount, e.currency), 0);
-  // actualAmount is always stored in PHP (entered in the realization modal) — don't convert
-  const actIncome = incomes.filter(e => e.status === "received").reduce((s, e) => s + (e.actualAmount || toPHP(e.amount, e.currency)), 0);
-  const expExpense = expenses.reduce((s, e) => s + (e.amount || 0), 0);
-  const actExpense = expenses.filter(e => e.status === "completed").reduce((s, e) => s + (e.actualAmount || e.amount || 0), 0);
-  const expNet = expIncome - expExpense;
-  const actNet = actIncome - actExpense;
-
-  const row = (label, exp, act, incomeDir) => {
-    const variance = act - exp;
-    const good = incomeDir ? variance >= 0 : variance <= 0;
-    return /*#__PURE__*/React.createElement("tr", { style: { borderTop: "1px solid var(--border)" } },
-      /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "10px 20px", weight: 600 }) }, label),
-      /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "10px 20px", align: "right", mono: true }) }, fmtMoney(exp, { dec: 2 })),
-      /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "10px 20px", align: "right", mono: true, color: incomeDir ? "var(--up)" : "var(--down)" }) }, fmtMoney(act, { dec: 2 })),
-      /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "10px 20px", align: "right", mono: true, color: good ? "var(--up)" : "var(--down)" }) }, (variance >= 0 ? "+" : "") + fmtMoney(variance, { dec: 2 }))
-    );
-  };
-
-  return /*#__PURE__*/React.createElement("div", { style: { padding: "20px 26px", display: "flex", flexDirection: "column", gap: 24 } },
-    /*#__PURE__*/React.createElement("div", null,
-      /*#__PURE__*/React.createElement("h2", { style: { margin: "0 0 4px", fontFamily: "var(--font-display)", fontSize: 18, fontWeight: "var(--display-weight)" } }, "Expected vs Actual Summary"),
-      /*#__PURE__*/React.createElement("p", { style: { margin: 0, fontSize: 13, color: "var(--muted)" } }, "Compares your forecasted income and planned expenses against what actually happened.")
-    ),
-    /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
-      /*#__PURE__*/React.createElement("thead", null,
-        /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
-          /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px" }) }, "Category"),
-          /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px", align: "right" }) }, "Expected"),
-          /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px", align: "right" }) }, "Actual"),
-          /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "8px 20px", align: "right" }) }, "Variance")
-        )
-      ),
-      /*#__PURE__*/React.createElement("tbody", null,
-        row("Income", expIncome, actIncome, true),
-        row("Expenses", expExpense, actExpense, false),
-        /*#__PURE__*/React.createElement("tr", { style: { borderTop: "2px solid var(--border-hi)", background: "var(--panel-alt)" } },
-          /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "12px 20px", weight: 700 }) }, "Net"),
-          /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "12px 20px", align: "right", mono: true, weight: 700 }) }, fmtMoney(expNet, { dec: 2 })),
-          /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "12px 20px", align: "right", mono: true, weight: 700, color: actNet >= 0 ? "var(--up)" : "var(--down)" }) }, fmtMoney(actNet, { dec: 2 })),
-          /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "12px 20px", align: "right", mono: true, weight: 700, color: actNet >= expNet ? "var(--up)" : "var(--down)" }) }, (actNet - expNet >= 0 ? "+" : "") + fmtMoney(actNet - expNet, { dec: 2 }))
-        )
-      )
-    ),
-    incomes.length > 0 && /*#__PURE__*/React.createElement("div", null,
-      /*#__PURE__*/React.createElement("h3", { style: { margin: "0 0 8px", fontSize: 13, fontWeight: 600 } }, "Income breakdown"),
-      /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
-        /*#__PURE__*/React.createElement("thead", null,
-          /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px" }) }, "Source"),
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Expected"),
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Received"),
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px" }) }, "Status")
-          )
-        ),
-        /*#__PURE__*/React.createElement("tbody", null,
-          incomes.map(e => /*#__PURE__*/React.createElement("tr", { key: e.id, style: { borderTop: "1px solid var(--border)" } },
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px", weight: 500 }) },
-              e.source,
-              e.currency === "USD" && /*#__PURE__*/React.createElement(Chip, { tone: "muted", style: { marginLeft: 6 } }, "USD")
-            ),
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px", align: "right", mono: true }) },
-              e.currency === "USD"
-                ? /*#__PURE__*/React.createElement("div", null,
-                    /*#__PURE__*/React.createElement("div", null, "$" + Number(e.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                    /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--muted)" } }, fmtMoney(toPHP(e.amount, e.currency), { dec: 2 }))
-                  )
-                : fmtMoney(e.amount, { dec: 2 })
-            ),
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px", align: "right", mono: true, color: "var(--up)" }) },
-              e.status === "received"
-                ? (e.currency === "USD"
-                    ? /*#__PURE__*/React.createElement("div", null,
-                        /*#__PURE__*/React.createElement("div", null, "$" + Number(e.actualAmount || e.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                        /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--muted)" } }, fmtMoney(toPHP(e.actualAmount || e.amount, e.currency), { dec: 2 }))
-                      )
-                    : fmtMoney(e.actualAmount || e.amount, { dec: 2 }))
-                : "—"
-            ),
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px" }) }, /*#__PURE__*/React.createElement(Chip, { tone: e.status === "received" ? "up" : "muted" }, e.status || "pending"))
-          ))
-        )
-      )
-    ),
-    expenses.length > 0 && /*#__PURE__*/React.createElement("div", null,
-      /*#__PURE__*/React.createElement("h3", { style: { margin: "0 0 8px", fontSize: 13, fontWeight: 600 } }, "Expense breakdown"),
-      /*#__PURE__*/React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
-        /*#__PURE__*/React.createElement("thead", null,
-          /*#__PURE__*/React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px" }) }, "Particular"),
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Planned"),
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px", align: "right" }) }, "Paid"),
-            /*#__PURE__*/React.createElement("th", { style: cellStyle({ pad: "6px 14px" }) }, "Status")
-          )
-        ),
-        /*#__PURE__*/React.createElement("tbody", null,
-          expenses.map(e => /*#__PURE__*/React.createElement("tr", { key: e.id, style: { borderTop: "1px solid var(--border)" } },
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px", weight: 500 }) }, e.particular),
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px", align: "right", mono: true }) }, fmtMoney(e.amount, { dec: 2 })),
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px", align: "right", mono: true, color: "var(--down)" }) }, e.status === "completed" ? fmtMoney(e.actualAmount || e.amount, { dec: 2 }) : "—"),
-            /*#__PURE__*/React.createElement("td", { style: cellStyle({ pad: "8px 14px" }) }, /*#__PURE__*/React.createElement(Chip, { tone: e.status === "completed" ? "up" : "muted" }, e.status || "pending"))
-          ))
-        )
-      )
-    )
-  );
+function ExpectedActualReport({ month }) {
+  const { state } = useStore(), h = React.createElement, plan = monthPlan(state, month, todayISO(), useFx().rate);
+  const money = n => fmtMoney(n, { dec: 2 }), diff = n => (n > 0 ? "+" : "") + money(n), out = { planned: plan.out.planned, actual: plan.out.actual };
+  const row = (label, x, good) => h("tr", null, h("td", null, h("strong", null, label)), h("td", { className: "r lx-num" }, money(x.planned)), h("td", { className: "r lx-num" }, money(x.actual)), h("td", { className: "r lx-num", style: { color: Math.abs(x.actual - x.planned) < .005 ? null : good(x.actual - x.planned) ? "var(--up)" : "var(--down)" } }, diff(Money.r2(x.actual - x.planned))));
+  const list = (title, rows, done, none) => h("section", { className: "lx-card rp-card" }, h("div", { className: "hd" }, h("h2", { className: "lx-h" }, title)),
+    !rows.length ? h(Empty, { title: none, padding: 30 }) : h("table", { className: "lx-table" }, h("thead", null, h("tr", null, h("th", null, "Date"), h("th", null, "Name"), h("th", { className: "r" }, "Planned"), h("th", { className: "r" }, done))),
+      h("tbody", null, rows.map(x => h("tr", { key: x.id }, h("td", { style: { whiteSpace: "nowrap" } }, fmtDate(x.date)), h("td", null, h("strong", null, x.name)), h("td", { className: "r lx-num" }, x.unplanned ? h("span", { className: "lx-muted" }, "Not planned") : money(x.planned)), h("td", { className: "r lx-num" }, x.actual == null ? h("span", { className: "lx-muted" }, "Not yet") : money(x.actual)))))));
+  return h(React.Fragment, null,
+    h("section", { className: "lx-card rp-card" }, h("div", { className: "hd" }, h("div", null, h("h2", { className: "lx-h" }, "Planned and actual, " + monthLabel(month)), h("div", { className: "lx-small lx-muted" }, "Paid items count in the month they were paid. Unpaid ones count in the month they're due."))),
+      h("table", { className: "lx-table" }, h("thead", null, h("tr", null, h("th", null, ""), h("th", { className: "r" }, "Planned"), h("th", { className: "r" }, "Actual"), h("th", { className: "r" }, "Difference"))),
+        h("tbody", null, row("Income", plan.in, d => d > 0), row("Spending", out, d => d < 0), row("Kept", { planned: Money.r2(plan.in.planned - out.planned), actual: Money.r2(plan.in.actual - out.actual) }, d => d > 0)))),
+    list("Income", plan.income, "Received", "No paydays in this month"), list("Bills and spending", plan.bills, "Paid", "No bills in this month"));
 }
 
 Object.assign(window, {

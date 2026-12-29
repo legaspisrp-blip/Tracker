@@ -125,7 +125,7 @@ function HealthScreen({
       color: "var(--muted)",
       maxWidth: 340
     }
-  }, "Combines DTI (", fmtPct(H.dti, 1), "), savings rate (", H.savingsRate != null ? fmtPct(H.savingsRate, 1) : "—", "), cash reserve (", H.reserveMonths.toFixed(1), " mo), and credit utilization (", fmtPct(H.creditUtilization, 0), ").")) : /*#__PURE__*/React.createElement("span", {
+  }, "Combines DTI (", H.dti == null ? "no income yet" : fmtPct(H.dti, 1), "), savings rate (", H.savingsRate != null ? fmtPct(H.savingsRate, 1) : "—", "), cash reserve (", H.reserveMonths.toFixed(1), " mo), and credit utilization (", fmtPct(H.creditUtilization, 0), ").")) : /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 13,
       color: "var(--muted)"
@@ -272,7 +272,7 @@ function HealthScreen({
     k: "DTI",
     score: H.dtiScore,
     label: "Debt-to-income",
-    detail: `${fmtPct(H.dti, 1)} ratio · target ≤ 36%`
+    detail: `${H.dti == null ? "No income yet for the" : fmtPct(H.dti, 1)} ratio · target ≤ 36%`
   }, {
     k: "Savings",
     score: H.savingsScore,
@@ -1090,18 +1090,18 @@ function generateInsights(state, computed) {
   const H = computed.health;
 
   // DTI warning
-  if (H && H.dti > 0.36) {
+  if (H && H.dti != null && H.dti > 0.36) {
     out.push({
       kind: "warn",
-      title: "Debt-to-income above safe ceiling",
-      body: `Your monthly debt obligation is ${fmtPct(H.dti, 1)} of average income. Banks consider 36% the safe limit. Avoid taking on new debt and aim to close a debt account.`,
+      title: "Loan payments take a big share of your income",
+      body: `Loan payments are ${fmtPct(H.dti, 1)} of this month's income. Banks usually treat 36% as the limit. Avoid new loans and aim to finish one.`,
       value: fmtPct(H.dti, 1)
     });
   } else if (H && computed.monthIncome) {
     out.push({
       kind: "praise",
-      title: "DTI under control",
-      body: `Monthly obligations are ${fmtPct(H.dti, 1)} of income — well within the safe 36% range.`,
+      title: "Loan payments are under control",
+      body: `Loan payments are ${fmtPct(H.dti, 1)} of this month's income, under the usual 36% limit.`,
       value: fmtPct(H.dti, 1)
     });
   }
@@ -1159,8 +1159,8 @@ function generateInsights(state, computed) {
   if (H && H.reserveMonths < 1) {
     out.push({
       kind: "warn",
-      title: "Cash reserve below 1 month of expenses",
-      body: `${H.reserveMonths.toFixed(1)} mo of burn covered. Build to at least 3 mo. Pause subscriptions if needed.`
+      title: "Cash covers less than a month",
+      body: `Your cash covers ${H.reserveMonths.toFixed(1)} months of spending. Build it to at least 3.`
     });
   } else if (H && H.reserveMonths < 3) {
     out.push({
