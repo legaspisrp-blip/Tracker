@@ -24,8 +24,9 @@
   const currentOf = (list, today) => Math.max(0, (i => i < 0 ? list.length - 1 : i)(list.findIndex(p => p.covTo >= today)));
 
   function RateModal({ source, period, onClose }) {
-    const { actions } = useStore(), toast = useToast(), rates = source.rates || [], now = M.rateOn(source, period.covTo);
-    const [f, setF] = useState({ by: "hour", amount: "", currency: "PHP", dayHours: 8, ...(now || {}), from: period.covFrom, behind: source.paysBehind ? "1" : "" });
+    const { actions } = useStore(), fx = useFx(), toast = useToast(), rates = source.rates || [], now = M.rateOn(source, period.covTo);
+    // Clients who get an invoice are usually the ones paying in dollars.
+    const [f, setF] = useState({ by: "hour", amount: "", currency: source.doc && source.doc.kind === "invoice" ? "USD" : "PHP", dayHours: 8, ...(now || {}), from: period.covFrom, behind: source.paysBehind ? "1" : "" });
     const covers = v => { const q = M.periodsFor({ incomeSources: [{ ...source, paysBehind: !!v }] }, M.addDays(period.payDate, -5), M.addDays(period.payDate, 5)).find(x => x.key === period.key) || period; return fmtDate(q.covFrom) + " to " + fmtDate(q.covTo); };
     const set = k => v => setF(x => ({ ...x, [k]: v })), first = !rates.length;
     const save = () => {
@@ -41,13 +42,13 @@
     return h(Modal, { open: true, onClose, width: 480, title: source.name + " pay rate", footer: h(F, null, h(Button, { variant: "ghost", onClick: onClose }, "Cancel"), h(Button, { variant: "primary", onClick: save }, "Save rate")) },
       h("div", { className: "lx-form" },
         h("div", { className: "wide" }, h(Field, { label: "Paid by" }, h(Select, { value: f.by, onChange: set("by"), options: [{ value: "hour", label: "The hour" }, { value: "day", label: "The day" }, { value: "fixed", label: "A fixed amount each payday" }] }))),
-        f.by !== "fixed" && h(Field, { label: f.by === "day" ? "Rate per day" : "Rate per hour" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: set("amount"), autoFocus: true })),
+        f.by !== "fixed" && h(Field, { label: (f.by === "day" ? "Rate per day" : "Rate per hour") + (f.currency === "USD" ? " ($)" : " (₱)") }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: set("amount"), autoFocus: true })),
         f.by !== "fixed" && h(Field, { label: "Currency" }, h(Select, { value: f.currency, onChange: set("currency"), options: [{ value: "PHP", label: "PHP ₱" }, { value: "USD", label: "USD $" }] })),
         f.by === "day" && h(Field, { label: "Hours in one day" }, h(Input, { type: "number", mono: true, min: "0", max: "24", step: "0.5", value: f.dayHours, onChange: set("dayHours") })),
         !first && h(Field, { label: "Starts on" }, h(Input, { type: "date", value: f.from, onChange: set("from") })),
         h("div", { className: "wide" }, h(Field, { label: "The " + fmtDate(period.payDate) + " payday is for work from" }, h(Select, { value: f.behind, onChange: set("behind"), options: ["", "1"].map(v => ({ value: v, label: covers(v) })) }))),
         f.by === "fixed" && h("div", { className: "wide lx-note" }, "Uses this client's " + cash(source.amount) + " per payday. Your hours show what that works out to an hour."),
-        f.by !== "fixed" && f.currency === "USD" && h("div", { className: "wide lx-note" }, "Turned into pesos at the live rate."),
+        f.by !== "fixed" && f.currency === "USD" && h("div", { className: "wide lx-note" }, +f.amount > 0 && fx.rate ? h("span", { className: "lx-num" }, cash(+f.amount, "USD") + " is " + cash(M.r2(f.amount * fx.rate)) + " today. ") : null, "Your pay is shown in pesos at the live rate."),
         rates.length > 0 && h("div", { className: "wide lx-small lx-muted" }, h("div", null, "Rates so far"), rates.map(r => h("div", { key: r.from, className: "lx-row" }, h("span", { className: "lx-num" }, rateText(r) + (r.from > "2000-01-01" ? ", from " + fmtDate(r.from, { year: true }) : "")), rates.length > 1 && h(IconBtn, { icon: ICONS.x, title: "Remove rate " + rateText(r), onClick: () => { const l = rates.filter(x => x !== r); l[0] = { ...l[0], from: "2000-01-01" }; actions.saveItem("incomeSources", { id: source.id, rates: l }); onClose(); } }))))));
   }
 
@@ -123,7 +124,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;col
           h(Stepper, { label: fmtDate(p.covFrom) + " to " + fmtDate(p.covTo), onPrev: () => i > 0 && setKey(list[i - 1].key), onNext: () => i < list.length - 1 && setKey(list[i + 1].key), onToday: () => setKey(null) }),
           h("div", { className: "lx-small lx-muted" }, "Paid " + fmtDate(p.payDate, { year: true }) + (p.sendDate ? ", send your " + p.docKind + " by " + fmtDate(p.sendDate) : ""))),
         h("div", { className: "ts-facts" },
-          h("div", null, h("div", { className: "lx-small lx-muted" }, p.covTo >= today && !t.fixed ? "Pay so far" : "Pay this period"), r ? h("div", { className: "lx-big" }, t.php == null ? "$" + num(t.usd) : h(Roll, { value: t.php })) : h(Button, { variant: "primary", onClick: () => setRate(true) }, "Set your pay rate"), t.usd > 0 && t.php != null && h("div", { className: "lx-small lx-muted lx-num" }, cash(t.usd, "USD") + " at ₱" + num(fx.rate))),
+          h("div", null, h("div", { className: "lx-small lx-muted" }, p.covTo >= today && !t.fixed ? "Pay so far" : "Pay this period"), r ? h("div", { className: "lx-big" }, t.php == null ? "$" + num(t.usd) : h(Roll, { value: t.php })) : h(Button, { variant: "primary", onClick: () => setRate(true) }, "Set your pay rate"), t.usd > 0 && t.php != null && h("div", { className: "lx-small lx-muted lx-num" }, cash(t.usd, "USD") + " at ₱" + num(fx.rate) + " to $1")),
           h("div", null, h("div", { className: "lx-small lx-muted" }, "Hours"), h("div", { className: "ts-v" }, num(t.hours)), h("div", { className: "lx-small lx-muted" }, "over " + t.worked + (t.worked === 1 ? " day" : " days"))),
           r && h("div", null, h("div", { className: "lx-small lx-muted" }, "Rate"), h("div", { className: "ts-v" }, r.by === "fixed" ? (t.hours ? cash(M.r2(p.amount / t.hours)) : "Fixed") : cash(r.amount, r.currency)), h("div", { className: "lx-row lx-small" }, h("span", { className: "lx-muted" }, r.by === "fixed" ? (t.hours ? "an hour, from fixed pay" : "each payday") : r.by === "day" ? "per " + num(r.dayHours || 8) + " hour day" : "an hour"), h("button", { type: "button", className: "lx-linkbtn ts-link", onClick: () => setRate(true) }, "Change")))),
         h(Check, { p, sheet: t, today })),
