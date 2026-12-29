@@ -46,10 +46,31 @@
         f.by !== "fixed" && h(Field, { label: "Currency" }, h(Select, { value: f.currency, onChange: set("currency"), options: [{ value: "PHP", label: "PHP ₱" }, { value: "USD", label: "USD $" }] })),
         f.by === "day" && h(Field, { label: "Hours in one day" }, h(Input, { type: "number", mono: true, min: "0", max: "24", step: "0.5", value: f.dayHours, onChange: set("dayHours") })),
         !first && h(Field, { label: "Starts on" }, h(Input, { type: "date", value: f.from, onChange: set("from") })),
-        h("div", { className: "wide" }, h(Field, { label: "The " + fmtDate(period.payDate) + " payday is for work from" }, h(Select, { value: f.behind, onChange: set("behind"), options: ["", "1"].map(v => ({ value: v, label: covers(v) })) }))),
+        !source.cutoffs && !period.log.covFrom && !period.log.covTo && h("div", { className: "wide" }, h(Field, { label: "The " + fmtDate(period.payDate) + " payday is for work from" }, h(Select, { value: f.behind, onChange: set("behind"), options: ["", "1"].map(v => ({ value: v, label: covers(v) })) }))),
         f.by === "fixed" && h("div", { className: "wide lx-note" }, "Uses this client's " + cash(source.amount) + " per payday. Your hours show what that works out to an hour."),
         f.by !== "fixed" && f.currency === "USD" && h("div", { className: "wide lx-note" }, +f.amount > 0 && fx.rate ? h("span", { className: "lx-num" }, cash(+f.amount, "USD") + " is " + cash(M.r2(f.amount * fx.rate)) + " today. ") : null, "Your pay is shown in pesos at the live rate."),
         rates.length > 0 && h("div", { className: "wide lx-small lx-muted" }, h("div", null, "Rates so far"), rates.map(r => h("div", { key: r.from, className: "lx-row" }, h("span", { className: "lx-num" }, rateText(r) + (r.from > "2000-01-01" ? ", from " + fmtDate(r.from, { year: true }) : "")), rates.length > 1 && h(IconBtn, { icon: ICONS.x, title: "Remove rate " + rateText(r), onClick: () => { const l = rates.filter(x => x !== r); l[0] = { ...l[0], from: "2000-01-01" }; actions.saveItem("incomeSources", { id: source.id, rates: l }); onClose(); } }))))));
+  }
+
+  function DatesModal({ source, period, onClose }) {
+    const { state, actions } = useStore(), toast = useToast(), [f, setF] = useState({ from: period.covFrom, to: period.covTo, repeat: false });
+    const set = k => v => setF(x => ({ ...x, [k]: v })), plan = M.coveragePlan(state, source, period, f.from, f.to, f.repeat);
+    const view = (log, cutoffs) => M.periodsFor({ payLog: log, incomeSources: [{ ...source, cutoffs }] }, M.addDays(period.payDate, -45), M.addDays(period.payDate, 100));
+    const merged = {}; if (!plan.error) { Object.assign(merged, state.payLog); for (const k in plan.logs) merged[k] = { ...merged[k], ...plan.logs[k] }; }
+    const all = plan.error ? [] : view(merged, plan.cutoffs), i = all.findIndex(p => p.key === period.key), rows = all.slice(Math.max(0, i - 1), i + 4);
+    const custom = source.cutoffs || Object.keys(state.payLog || {}).some(k => k.startsWith(source.id + "|") && (state.payLog[k].covFrom || state.payLog[k].covTo));
+    const reset = () => {
+      const logs = {}; for (const k in state.payLog) if (k.startsWith(source.id + "|") && (state.payLog[k].covFrom || state.payLog[k].covTo)) logs[k] = { covFrom: null, covTo: null };
+      actions.setCoverage(source.id, { logs, cutoffs: null }); toast(source.name + " is back to its usual dates.", "success"); onClose();
+    };
+    const save = () => { if (plan.error) return toast(plan.error, "error"); actions.setCoverage(source.id, plan); toast("Dates saved.", "success"); onClose(); };
+    return h(Modal, { open: true, onClose, width: 480, title: "Work dates for the " + fmtDate(period.payDate) + " payday", footer: h(F, null, custom && h(Button, { onClick: reset, style: { marginRight: "auto" } }, "Use the usual dates"), h(Button, { variant: "ghost", onClick: onClose }, "Cancel"), h(Button, { variant: "primary", onClick: save }, "Save dates")) },
+      h("div", { className: "lx-form" },
+        h(Field, { label: "From" }, h(Input, { type: "date", value: f.from, onChange: set("from") })), h(Field, { label: "To" }, h(Input, { type: "date", value: f.to, onChange: set("to") })),
+        h("label", { className: "wide lx-row lx-small" }, h("input", { type: "checkbox", checked: f.repeat, onChange: e => set("repeat")(e.target.checked) }), "Use this cut-off for later paydays too"),
+        plan.error ? h("div", { className: "wide lx-small", role: "alert", style: { color: "var(--down)" } }, plan.error)
+          : h("div", { className: "wide lx-note", "aria-live": "polite" }, rows.map(p => h("div", { key: p.key, className: "ts-prev", style: p.key === period.key ? { fontWeight: 700 } : null }, h("span", null, fmtDate(p.covFrom) + " to " + fmtDate(p.covTo)), h("span", null, "paid " + fmtDate(p.payDate))))),
+        h("div", { className: "wide lx-small lx-muted" }, "The periods beside it move so no day is missed or counted twice. Your hours stay on their dates.")));
   }
 
   function DayRow({ source, date, entry, today }) {
@@ -97,7 +118,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;col
   function TimesheetsScreen({ setActive, target }) {
     const { state, actions } = useStore(), fx = useFx(), toast = useToast(), today = todayISO(), entries = state.timesheets || [];
     const sources = state.incomeSources.filter(s => !s.archived), tracked = sources.filter(s => isTracked(state, s)), others = sources.filter(s => !tracked.includes(s));
-    const [id, setId] = useState((target && target.sourceId) || null), [key, setKey] = useState((target && target.key) || null), [rate, setRate] = useState(false), [doc, setDoc] = useState(null), [ask, setAsk] = useState(false), [fill, setFill] = useState(8);
+    const [id, setId] = useState((target && target.sourceId) || null), [key, setKey] = useState((target && target.key) || null), [rate, setRate] = useState(false), [dates, setDates] = useState(false), [doc, setDoc] = useState(null), [ask, setAsk] = useState(false), [fill, setFill] = useState(8);
     const lists = useMemo(() => Object.fromEntries(sources.map(s => [s.id, periodsOf(state, s, today)])), [state.incomeSources, state.payLog, today]);
     if (!sources.length) return h("div", { className: "lx" }, h("section", { className: "lx-card" }, h(Empty, { icon: ICONS.clock, title: "Add a client first", body: "Timesheets follow each client's pay periods, so Ledger needs to know when they pay you.", padding: 80, action: h(Button, { variant: "primary", onClick: () => setActive("earnings") }, "Open Earnings") })));
     const source = sources.find(s => s.id === id) || tracked[0] || sources[0], list = lists[source.id];
@@ -121,7 +142,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;col
     return h("div", { className: "lx" }, chips, more,
       h("section", { className: "lx-card lx-pad ts-sum" },
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between" } },
-          h(Stepper, { label: fmtDate(p.covFrom) + " to " + fmtDate(p.covTo), onPrev: () => i > 0 && setKey(list[i - 1].key), onNext: () => i < list.length - 1 && setKey(list[i + 1].key), onToday: () => setKey(null) }),
+          h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: fmtDate(p.covFrom) + " to " + fmtDate(p.covTo), onPrev: () => i > 0 && setKey(list[i - 1].key), onNext: () => i < list.length - 1 && setKey(list[i + 1].key), onToday: () => setKey(null) }), h(Button, { size: "sm", icon: ICONS.calendar, onClick: () => setDates(true) }, "Change dates")),
           h("div", { className: "lx-small lx-muted" }, "Paid " + fmtDate(p.payDate, { year: true }) + (p.sendDate ? ", send your " + p.docKind + " by " + fmtDate(p.sendDate) : ""))),
         h("div", { className: "ts-facts" },
           h("div", null, h("div", { className: "lx-small lx-muted" }, p.covTo >= today && !t.fixed ? "Pay so far" : "Pay this period"), r ? h("div", { className: "lx-big" }, t.php == null ? "$" + num(t.usd) : h(Roll, { value: t.php })) : h(Button, { variant: "primary", onClick: () => setRate(true) }, "Set your pay rate"), t.usd > 0 && t.php != null && h("div", { className: "lx-small lx-muted lx-num" }, cash(t.usd, "USD") + " at ₱" + num(fx.rate) + " to $1")),
@@ -143,7 +164,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;col
             const short = x.received && a.hours && !a.fixed && a.php != null && gross < a.php - (a.usd ? a.php * .03 : 1);
             return h("button", { key: x.key, type: "button", className: "ts-p", "aria-pressed": x === p, onClick: () => setKey(x.key) }, h("span", { className: "lx-grow" }, h("strong", null, fmtDate(x.covFrom) + " to " + fmtDate(x.covTo)), h("span", { className: "lx-small lx-muted" }, hrs(a.hours) + (a.hours && a.php != null && !a.fixed ? ", " + fmtMoney(a.php, { dec: a.php % 1 ? 2 : 0 }) : ""))),
               h("span", { className: "lx-num lx-small", style: { textAlign: "right", color: short ? "var(--down)" : x.received ? "var(--up)" : "var(--muted)" } }, x.received ? "Paid " + fmtMoney(gross) : "Due " + fmtDate(x.payDate), short && h("span", { style: { display: "block" } }, fmtMoney(M.r2(a.php - gross)) + " short"))); }))),
-      rate && h(RateModal, { source, period: p, onClose: () => setRate(false) }), doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }),
+      dates && h(DatesModal, { source, period: p, onClose: () => { setKey(p.key); setDates(false); } }), rate && h(RateModal, { source, period: p, onClose: () => setRate(false) }), doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }),
       h(ConfirmDialog, { open: ask, onClose: () => setAsk(false), danger: true, title: "Clear these hours?", body: "All hours and notes for " + source.name + " from " + fmtDate(p.covFrom) + " to " + fmtDate(p.covTo) + " are removed.", confirmLabel: "Clear hours", onConfirm: () => { actions.logHours(inPeriod.map(e => ({ ...e, hours: 0, note: "" }))); toast("Hours cleared.", "success"); } }));
   }
   Object.assign(window, { TimesheetsScreen });

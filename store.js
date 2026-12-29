@@ -176,6 +176,12 @@ function reducer(state, action) {
       const list = state[action.list] || [], has = list.some(x => x.id === action.item.id);
       return { ...state, [action.list]: has ? list.map(x => x.id === action.item.id ? { ...x, ...action.item } : x) : [...list, action.item] };
     }
+    // Work dates of pay periods (Money.coveragePlan).
+    case "SET_COVERAGE": {
+      const payLog = { ...state.payLog };
+      for (const k in action.logs) payLog[k] = { ...payLog[k], ...action.logs[k] };
+      return { ...state, payLog, incomeSources: state.incomeSources.map(s => s.id === action.sourceId ? { ...s, cutoffs: action.cutoffs } : s) };
+    }
     // One entry per client and day; a day with no hours and no note is dropped.
     case "LOG_HOURS": {
       const m = new Map((state.timesheets || []).map(e => [e.id, e]));
@@ -482,6 +488,7 @@ function StoreProvider({ children }) {
     receivePay: (pay, o) => dispatch({ type: "RECEIVE_PAY", pay, ...o }),
     unreceivePay: key => dispatch({ type: "UNRECEIVE_PAY", key }),
     saveItem: (list, item) => dispatch({ type: "SAVE_ITEM", list, item }),
+    setCoverage: (sourceId, plan) => dispatch({ type: "SET_COVERAGE", sourceId, logs: plan.logs, cutoffs: plan.cutoffs }),
     logHours: entries => dispatch({ type: "LOG_HOURS", entries }),
     deleteItem: (list, id) => dispatch({ type: "DELETE_ITEM", list, id }),
     patchSection: (section, patch) => dispatch({ type: "PATCH_SECTION", section, patch }),

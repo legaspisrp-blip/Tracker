@@ -50,7 +50,22 @@
     if (doc.rule === "mondayWeekBefore") { const x = addDays(d, -7); return addDays(x, -((parse(x).getDay() + 6) % 7)); }
     return addDays(d, -(doc.days || 0));
   }
+  // A cut-off the user picked (source.cutoffs): the last day each payday pays for.
+  // Weekly schedules keep a distance in days, monthly ones a day of the month.
+  const cutSlot = (s, d) => { const sc = s.schedule || {}, p = d.split("-").map(Number); return sc.type === "semimonthly" && d !== ymd(p[0], p[1] - 1, sc.day1 || 15) ? "b" : "a"; };
+  const byDays = s => ["weekly", "biweekly"].includes((s.schedule || {}).type);
+  function cutRule(s, d, end) {
+    if (byDays(s)) return { lag: diffDays(d, end) };
+    const a = d.split("-").map(Number), b = end.split("-").map(Number);
+    return { back: (a[0] - b[0]) * 12 + a[1] - b[1], day: addDays(end, 1).slice(8) === "01" ? 31 : b[2] };
+  }
+  function cutEnd(s, d) {
+    const r = s.cutoffs[cutSlot(s, d)]; if (!r) return null;
+    if (r.lag != null) return addDays(d, -r.lag);
+    const p = d.split("-").map(Number); return ymd(p[0], p[1] - 1 - r.back, r.day);
+  }
   function coverage(s, d) {
+    if (s.cutoffs && d >= s.cutoffs.from) { const end = cutEnd(s, d), before = cutEnd(s, previousPayday(s, d)); if (end && before && before < end) return [addDays(before, 1), end]; }
     // Clients who pay one period behind: this payday is for the one before.
     if (s.paysBehind) { const p = previousPayday(s, d); return coverage({ ...s, paysBehind: false }, p); }
     const sc = s.schedule || {};
@@ -76,7 +91,7 @@
         out.push({
           key, source: s, nominal: d, payDate,
           sendDate: send && (l.sendDate || (s.weekendSend === "next" ? nextWorkday(send) : send)),
-          docKind: send ? s.doc.kind : null, covFrom: cov[0], covTo: cov[1],
+          docKind: send ? s.doc.kind : null, covFrom: l.covFrom || cov[0], covTo: l.covTo || cov[1],
           amount: l.amount != null ? l.amount : s.amount || 0,
           sent: !!l.sent || !!l.received, received: !!l.received, actual: l.actual, log: l
         });
@@ -391,7 +406,33 @@
     return { hours: r2(sum(mine, e => e.hours)), worked: mine.length, lines: fixed ? [] : lines, fixed, usd, php: !last || missing ? null : fixed ? p.amount : usd && !fxRate ? null : r2(peso + usd * (fxRate || 0)) };
   }
 
+  // What picking dates for one period changes: { logs: {key: patch}, cutoffs }.
+  // Its neighbours move so that no day is missed or paid twice.
+  function coveragePlan(state, s, p, from, to, repeat) {
+    const near = periodsFor({ ...state, incomeSources: [s] }, addDays(p.payDate, -400), addDays(p.payDate, 800)), i = near.findIndex(x => x.key === p.key), before = near[i - 1], after = near[i + 1], logs = {};
+    if (!from || !to || to < from) return { error: "The To date has to be on or after the From date." };
+    if (diffDays(to, from) > 92) return { error: "Pick three months or less." };
+    if (before && before.covFrom >= from) return { error: "That takes every day of the period before, " + shortDate(before.covFrom) + " to " + shortDate(before.covTo) + "." };
+    if (before && before.covTo !== addDays(from, -1)) logs[before.key] = { covTo: addDays(from, -1) };
+    logs[p.key] = { covFrom: from, covTo: to };
+    let cutoffs = s.cutoffs || null;
+    if (repeat) {
+      const prior = previousPayday(s, p.nominal);
+      cutoffs = { from: p.nominal, [cutSlot(s, prior)]: cutRule(s, prior, addDays(from, -1)) };
+      cutoffs[cutSlot(s, p.nominal)] = cutRule(s, p.nominal, to);
+      for (const x of near.slice(i + 1)) if (x.log.covFrom || x.log.covTo) logs[x.key] = { covFrom: null, covTo: null };
+      const next = after && coverage({ ...s, cutoffs }, after.nominal);
+      if (next && next[0] !== addDays(to, 1)) logs[after.key] = { covFrom: addDays(to, 1), covTo: null };
+      if (next && next[1] <= to) return { error: "Those dates run past the next payday's cut-off." };
+    } else if (after) {
+      if (after.covTo <= to) return { error: "That takes every day of the next period, " + shortDate(after.covFrom) + " to " + shortDate(after.covTo) + "." };
+      if (after.covFrom !== addDays(to, 1)) logs[after.key] = { covFrom: addDays(to, 1) };
+    }
+    return { logs, cutoffs };
+  }
+
   root.Money = {
+    coveragePlan,
     rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
