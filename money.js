@@ -51,6 +51,8 @@
     return addDays(d, -(doc.days || 0));
   }
   function coverage(s, d) {
+    // Clients who pay one period behind: this payday is for the one before.
+    if (s.paysBehind) { const p = previousPayday(s, d); return coverage({ ...s, paysBehind: false }, p); }
     const sc = s.schedule || {};
     if (sc.coverage === "sinceLastSend") { const p = previousPayday(s, d); return [addDays(nominalSend(s, p), 1), nominalSend(s, d)]; }
     if (sc.type === "biweekly") { const lag = sc.lag == null ? 6 : sc.lag; return [addDays(d, -lag - 13), addDays(d, -lag)]; }
@@ -370,7 +372,27 @@
   // The account paydays and bills use unless another is picked.
   const defaultAccount = state => { const l = state.cashAccounts, a = l.find(x => x.id === state.settings.lastAccount) || l.find(x => x.kind === "bank") || l[0]; return a ? a.id : ""; };
 
+  // --- Timesheets (timesheets.js) ---
+  const rateOn = (s, date) => (s.rates || []).filter(r => r.from <= date).pop() || null;
+  // What one pay period's hours come to. php is null without a rate, or while a
+  // dollar amount has no exchange rate yet.
+  function sheetFor(state, p, fxRate) {
+    const mine = (state.timesheets || []).filter(e => e.sourceId === p.source.id && e.hours > 0 && e.date >= p.covFrom && e.date <= p.covTo), groups = new Map();
+    let missing = false;
+    for (const e of mine) {
+      const r = rateOn(p.source, e.date);
+      if (!r) { missing = true; continue; }
+      const g = groups.get(r) || { by: r.by, amount: r.amount, currency: r.currency, hours: 0, dayHours: r.dayHours || 8 };
+      g.hours = r2(g.hours + e.hours); groups.set(r, g);
+    }
+    const lines = [...groups.values()].map(g => { const qty = g.by === "day" ? r2(g.hours / g.dayHours) : g.hours; return { ...g, qty, total: r2(qty * g.amount) }; });
+    const last = rateOn(p.source, p.covTo), fixed = !!last && last.by === "fixed", of = c => r2(sum(lines.filter(l => l.by !== "fixed" && l.currency === c), l => l.total));
+    const usd = fixed ? 0 : of("USD"), peso = of("PHP");
+    return { hours: r2(sum(mine, e => e.hours)), worked: mine.length, lines: fixed ? [] : lines, fixed, usd, php: !last || missing ? null : fixed ? p.amount : usd && !fxRate ? null : r2(peso + usd * (fxRate || 0)) };
+  }
+
   root.Money = {
+    rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
     periodsFor, billsFor, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,

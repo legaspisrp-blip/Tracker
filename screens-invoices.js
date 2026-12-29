@@ -60,10 +60,10 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
     const { state, actions } = useStore(), toast = useToast(), biz = state.business, s0 = pay && pay.source;
     const number = (biz.prefix || "") + String(biz.nextNumber || 1).padStart(4, "0");
     const [f, setF] = useState(() => invoice || {
-      id: uid("inv"), docType: "invoice", kind: "created", status: "draft", number, currency: "PHP", payKey: pay ? pay.key : null, sourceId: s0 ? s0.id : "",
+      id: uid("inv"), docType: "invoice", kind: "created", status: "draft", number, currency: (pay && pay.currency) || "PHP", payKey: pay ? pay.key : null, sourceId: s0 ? s0.id : "",
       clientName: s0 ? s0.name : "", clientAddress: (s0 && s0.clientAddress) || "", clientTin: (s0 && s0.clientTin) || "", clientEmail: (s0 && s0.clientEmail) || "",
       issueDate: todayISO(), dueDate: pay ? pay.payDate : M.addDays(todayISO(), 15), withholdPct: "", notes: "",
-      items: [{ desc: pay ? "Services rendered, " + longDate(pay.covFrom) + " to " + longDate(pay.covTo) : "", qty: 1, rate: pay ? pay.amount : "" }]
+      items: pay && pay.items || [{ desc: pay ? "Services rendered, " + longDate(pay.covFrom) + " to " + longDate(pay.covTo) : "", qty: 1, rate: pay ? pay.amount : "" }]
     });
     const [showBiz, setShowBiz] = useState(!biz.name);
     const set = (k, v) => setF(x => ({ ...x, [k]: v })), t = totals(f);

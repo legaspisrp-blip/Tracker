@@ -13,6 +13,11 @@ const NAV = [{
   group: "money",
   icon: "income"
 }, {
+  id: "timesheets",
+  label: "Timesheets",
+  group: "money",
+  icon: "clock"
+}, {
   id: "payments",
   label: "Payments",
   group: "money",
@@ -479,6 +484,7 @@ function PageHeader({
   const meta = NAV.find(n => n.id === active);
   const subs = {
     earnings: "Every payday, and every invoice or timesheet that gets you there.",
+    timesheets: "Your hours for each client, and what every pay period comes to.",
     payments: "This month's bills, under the paycheck that covers each one.",
     invoices: "Upload the ones you have, make the ones you don't.",
     tax: "What you'll owe the BIR, and how much to set aside each payday.",

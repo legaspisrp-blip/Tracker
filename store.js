@@ -32,7 +32,7 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
-  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], invoices: [],
+  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], timesheets: [], invoices: [],
   business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
   tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0
@@ -175,6 +175,12 @@ function reducer(state, action) {
     case "SAVE_ITEM": {
       const list = state[action.list] || [], has = list.some(x => x.id === action.item.id);
       return { ...state, [action.list]: has ? list.map(x => x.id === action.item.id ? { ...x, ...action.item } : x) : [...list, action.item] };
+    }
+    // One entry per client and day; a day with no hours and no note is dropped.
+    case "LOG_HOURS": {
+      const m = new Map((state.timesheets || []).map(e => [e.id, e]));
+      for (const e of action.entries) e.hours > 0 || e.note ? m.set(e.id, e) : m.delete(e.id);
+      return { ...state, timesheets: [...m.values()] };
     }
     case "DELETE_ITEM": return { ...state, [action.list]: (state[action.list] || []).filter(x => x.id !== action.id) };
     case "PATCH_SECTION": return { ...state, [action.section]: { ...state[action.section], ...action.patch } };
@@ -476,6 +482,7 @@ function StoreProvider({ children }) {
     receivePay: (pay, o) => dispatch({ type: "RECEIVE_PAY", pay, ...o }),
     unreceivePay: key => dispatch({ type: "UNRECEIVE_PAY", key }),
     saveItem: (list, item) => dispatch({ type: "SAVE_ITEM", list, item }),
+    logHours: entries => dispatch({ type: "LOG_HOURS", entries }),
     deleteItem: (list, id) => dispatch({ type: "DELETE_ITEM", list, id }),
     patchSection: (section, patch) => dispatch({ type: "PATCH_SECTION", section, patch }),
     setTaxYear: (year, q, patch) => dispatch({ type: "SET_TAX_YEAR", year, q, patch }),

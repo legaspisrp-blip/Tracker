@@ -120,6 +120,9 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Savings log
 `goals.js` keeps `state.savingsLog`: money added, taken out or moved, with its date and place. Entries show only on the Goals page and never create transactions, but they do move the balances of the accounts involved (`acct` on each entry). Cash on hand is account balances plus savings kept outside any account.
 
+### Timesheets
+`timesheets.js` keeps `state.timesheets` (one entry per client and day) and `rates` on each income source. `Money.sheetFor` turns a pay period's hours into pay; dollar rates use the live Wise rate. Pay periods come from the client's schedule on Earnings.
+
 ### Change the recap film
 `motion/recap.html` is a [HyperFrames](https://github.com/heygen-com/hyperframes) composition: a 13-second GSAP timeline. Open it alone and it uses sample numbers; `recap.js` passes it the real month. The wallet itself is drawn in `wallet-art.js` and styled in `wallet.css`.
 

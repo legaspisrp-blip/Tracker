@@ -110,6 +110,7 @@ function App() {
         React.createElement(React.Fragment, null,
           active === "overview"      && React.createElement(OverviewScreen,    { setActive, openAddTx: () => setShowAddTx(true) }),
           active === "earnings"      && React.createElement(EarningsScreen,    { setActive }),
+          active === "timesheets"    && React.createElement(TimesheetsScreen,  { key: target ? target.key : "", setActive, target }),
           active === "payments"      && React.createElement(PaymentsScreen,    { key: target ? target.id : "", focusMonth: target && target.month }),
           active === "invoices"      && React.createElement(InvoicesScreen,    null),
           active === "tax"           && React.createElement(TaxScreen,         null),

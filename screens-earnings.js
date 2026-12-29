@@ -134,7 +134,7 @@
           h("div", { className: "lx-name lx-cut", style: { fontWeight: 600 } }, t === "send" ? "Send " + p.source.name + " " + p.docKind : p.source.name + " payday"),
           h("div", { className: "lx-small lx-muted lx-cut" }, fmtDate(p.covFrom) + " – " + fmtDate(p.covTo), t === "send" && " · paid " + fmtDate(p.payDate), late && h("span", { style: { color: "var(--down)", fontWeight: 600 } }, " · " + M.when(M.diffDays(date, today))))),
         t === "send"
-          ? h("div", { className: "lx-row", style: { gap: 6 } },
+          ? h("div", { className: "lx-row", style: { gap: 6 } }, h(Button, { size: "sm", onClick: () => setActive("timesheets", { sourceId: p.source.id, key: p.key }) }, "Hours"),
               inv ? h(Button, { size: "sm", onClick: () => setDoc({ invoice: inv }) }, inv.number || "Open file")
                 : h(F, null, p.docKind === "invoice" && h(Button, { size: "sm", onClick: () => setDoc({ pay: p, create: true }) }, "Create"), h(Button, { size: "sm", icon: ICONS.upload, onClick: () => setDoc({ pay: p }) }, "Upload")))
           : h("div", { className: "lx-num", style: { fontWeight: 600, color: p.received ? "var(--up)" : "var(--text)" } }, fmtMoney(p.received ? p.actual : p.amount, { dec: p.received && p.actual % 1 ? 2 : 0 })));
