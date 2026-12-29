@@ -120,6 +120,9 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Savings log
 `goals.js` keeps `state.savingsLog`: money added, taken out or moved, with its date and place. Entries show only on the Goals page and never create transactions, but they do move the balances of the accounts involved (`acct` on each entry). Cash on hand is account balances plus savings kept outside any account.
 
+### Transfers
+`transfers.js` keeps `state.transfers`: money moved between two cash accounts. It changes both balances and nothing else; only a bank fee becomes a transaction (`transferId`). Money moved for a goal is saved as a savings entry instead.
+
 ### Timesheets
 `timesheets.js` keeps `state.timesheets` (one entry per client and day) and `rates` on each income source. `Money.sheetFor` turns a pay period's hours into pay; dollar rates use the live Wise rate. Pay periods come from the client's schedule on Earnings. Dates picked by hand are kept per payday in `payLog` (`covFrom`, `covTo`), or as a repeating cut-off in the source's `cutoffs`.
 

@@ -20,7 +20,7 @@
     const { state, computed } = useStore(), [form, setForm] = useState(null), held = M.savedByPlace(state), list = state.cashAccounts;
     const total = (label, n, sub) => h("div", { className: "lx-line" }, h("div", { className: "lx-grow" }, label, sub && h("div", { className: "lx-small lx-muted" }, sub)), h("strong", { className: "lx-num" }, fmtMoney(n, { dec: 2 })));
     return h("section", { className: "lx-card" },
-      h("div", { className: "hd" }, h("h2", { className: "lx-h" }, "Accounts"), h(Button, { size: "sm", icon: ICONS.plus, onClick: () => setForm("new") }, "Add account")),
+      h("div", { className: "hd" }, h("h2", { className: "lx-h" }, "Accounts"), h("div", { className: "lx-row" }, list.length > 0 && h(MoveMoneyButton, { size: "sm", variant: "primary" }), h(Button, { size: "sm", icon: ICONS.plus, onClick: () => setForm("new") }, "Add account"))),
       list.length > 0 && list.every(a => !a.balance) && h("div", { className: "lx-small lx-muted", style: { padding: "0 18px 12px" } }, "Enter what each account holds today. Paydays, bills and savings move it from there."),
       list.map(a => { const s = held.get(a.name.toLowerCase()) || 0;
         return h("div", { key: a.id, className: "lx-line" }, h("div", { className: "lx-grow", style: { minWidth: 0 } }, h("strong", null, a.name), s > 0 && h("div", { className: "lx-small lx-muted" }, fmtMoney(s) + " of goal savings kept here")),

@@ -308,7 +308,7 @@ function CashCheckerScreen() {
     label: "Surplus",
     value: (surplus30 >= 0 ? "+" : "−") + fmtMoney(Math.abs(surplus30)),
     color: surplus30 >= 0 ? "var(--up)" : "var(--down)"
-  })))), /*#__PURE__*/React.createElement(AccountsPanel, null)));
+  })))), /*#__PURE__*/React.createElement(AccountsPanel, null), React.createElement(TransfersPanel, null)));
 }
 function KPIInline({
   label,

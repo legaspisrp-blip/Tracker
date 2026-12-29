@@ -32,7 +32,7 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
-  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], timesheets: [], invoices: [],
+  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], transfers: [], timesheets: [], invoices: [],
   business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
   tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0
@@ -98,6 +98,15 @@ function reducer(state, action) {
       const log = state.savingsLog || [], old = log.find(e => e.id === (action.entry ? action.entry.id : action.id)), next = action.entry;
       const shift = (goals, e, sign) => !e || e.kind === "move" ? goals : goals.map(g => g.id === e.goalId ? { ...g, saved: round2((g.saved || 0) + sign * (e.kind === "in" ? e.amount : -e.amount)) } : g);
       return { ...state, goals: shift(shift(state.goals, old, -1), next, 1), cashAccounts: shiftAccounts(shiftAccounts(state.cashAccounts, old, -1), next, 1), savingsLog: !next ? log.filter(e => e !== old) : old ? log.map(e => e === old ? next : e) : [...log, next] };
+    }
+    // Transfers between accounts (transfers.js). An edit undoes the old one first.
+    case "SAVE_TRANSFER": case "DELETE_TRANSFER": {
+      const next = action.transfer, list = state.transfers || [], old = list.find(t => t.id === (next ? next.id : action.id)), feeId = t => "tx_fee_" + t.id;
+      const effect = t => t && { acct: { [t.from]: -t.amount, [t.to]: t.amount } };
+      let s = state;
+      if (old) s = reducer(s, { type: "DELETE_TRANSACTION", id: feeId(old) });
+      s = { ...s, cashAccounts: shiftAccounts(shiftAccounts(s.cashAccounts, effect(old), -1), effect(next), 1), transfers: !next ? list.filter(t => t !== old) : old ? list.map(t => t === old ? next : t) : [...list, next] };
+      return next && next.fee > 0 ? reducer(s, { type: "ADD_TRANSACTION", payload: { id: feeId(next), transferId: next.id, date: next.date, particular: "Transfer fee", amount: next.fee, kind: "expense", categoryId: "cat-other-exp", accountId: next.from, note: next.fromName + " to " + next.toName } }) : s;
     }
     // Entries logged before accounts were linked: add them to balances, or not.
     case "LINK_SAVINGS": {
@@ -259,6 +268,7 @@ function upsertBill(state, b, patch) {
 function unlinkTx(state, tx) {
   let out = state;
   if (tx.plannedExpenseId) out = { ...out, plannedExpenses: out.plannedExpenses.map(e => e.id === tx.plannedExpenseId ? { ...e, status: "pending", completedAt: null, actualAmount: null } : e) };
+  if (tx.transferId) out = { ...out, transfers: (out.transfers || []).map(t => t.id === tx.transferId ? { ...t, fee: 0 } : t) };
   if (tx.expectedIncomeId) out = { ...out, expectedIncome: out.expectedIncome.map(e => e.id === tx.expectedIncomeId ? { ...e, status: "pending", receivedAt: null, actualAmount: null } : e) };
   if (tx.payKey && (out.payLog || {})[tx.payKey]) {
     const { received, actual, receivedDate, txId, ...rest } = out.payLog[tx.payKey];
@@ -268,6 +278,7 @@ function unlinkTx(state, tx) {
 }
 function relinkTx(state, tx) {
   let out = state;
+  if (tx.transferId) out = { ...out, transfers: (out.transfers || []).map(t => t.id === tx.transferId ? { ...t, fee: tx.amount } : t) };
   if (tx.plannedExpenseId) out = { ...out, plannedExpenses: out.plannedExpenses.map(e => e.id === tx.plannedExpenseId ? { ...e, actualAmount: tx.amount } : e) };
   if (tx.payKey && (out.payLog || {})[tx.payKey]) out = { ...out, payLog: { ...out.payLog, [tx.payKey]: { ...out.payLog[tx.payKey], actual: tx.amount, receivedDate: tx.date } } };
   return out;
@@ -469,6 +480,8 @@ function StoreProvider({ children }) {
     addGoal: p => dispatch({ type: "ADD_GOAL", payload: p }),
     updateGoal: (id, patch) => dispatch({ type: "UPDATE_GOAL", id, patch }),
     saveSaving: entry => dispatch({ type: "SAVE_SAVING", entry }),
+    saveTransfer: transfer => dispatch({ type: "SAVE_TRANSFER", transfer }),
+    deleteTransfer: id => dispatch({ type: "DELETE_TRANSFER", id }),
     linkSavings: add => dispatch({ type: "LINK_SAVINGS", add }),
     deleteSaving: id => dispatch({ type: "DELETE_SAVING", id }),
     deleteGoal: id => dispatch({ type: "DELETE_GOAL", id }),
