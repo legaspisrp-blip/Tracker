@@ -6,7 +6,7 @@
 (function () {
   const M = Money;
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const lastDay = m => M.addDays(M.shiftMonth(m, 1) + "-01", -1), net = l => M.r2(M.sum(l, t => t.kind === "income" ? t.amount : -t.amount));
+  const lastDay = m => M.addDays(M.shiftMonth(m, 1) + "-01", -1);
 
   // The month to open on: this one, unless only another month has entries.
   function reportMonth(state, today) {
@@ -17,9 +17,9 @@
   function monthStats(state, month, today) {
     const now = month === today.slice(0, 7) ? today : lastDay(month), live = computeStats(state);
     const s = computeStats(state, { now: M.parse(now) });
-    // Cash is known today; earlier month ends are worked back from it.
-    const closing = M.r2(live.cashOnHand - net(state.transactions.filter(t => t.date > lastDay(month))));
-    return { ...s, upcoming: live.upcoming, closing, opening: M.r2(closing - s.net), current: month === today.slice(0, 7), future: month > today.slice(0, 7) };
+    const cash = cashFor(state, month, live.cashOnHand), inMonth = x => (x.date || "").slice(0, 7) === month;
+    const kept = goalCash(state).filter(inMonth), onCard = M.r2(M.sum(state.transactions.filter(t => inMonth(t) && t.kind === "expense" && t.chargedCreditId), t => t.amount));
+    return { ...s, upcoming: live.upcoming, ...cash, kept, onCard, setAside: M.r2(M.sum(kept.filter(e => e.amount > 0), e => e.amount)), fromGoals: M.r2(M.sum(kept.filter(e => e.amount < 0), e => e.amount)), current: month === today.slice(0, 7), future: month > today.slice(0, 7) };
   }
   function monthPlan(state, month, today, fxRate) {
     const from = month + "-01", to = lastDay(month), tx = state.transactions, inMonth = d => d >= from && d <= to;
@@ -62,9 +62,11 @@ h1,h2,.num{font-family:"Baloo 2",Arial,sans-serif}h1{margin:0;font-size:38px;lin
     const by = {}; for (const t of txs) if (t.kind === "income") by[t.particular] = (by[t.particular] || 0) + t.amount;
     const bars = (rows, color, none) => { const top = Math.max(1, ...rows.map(r => r[1])); return rows.length ? rows.sort((a, b) => b[1] - a[1]).map(r => `<div class="bar"><p><span>${esc(r[0])}</span><b>${m(r[1])}</b></p><i style="width:${Math.max(1, r[1] / top * 100)}%;background:${color}"></i></div>`).join("") : `<p class="muted">${none}</p>`; };
     const lead = !txs.length ? (c.future ? `Nothing is recorded for ${title} yet. This is what's planned.` : `No money in or out was recorded in ${title}.`)
-      : `${m(c.monthIncome)} came in and ${m(c.monthExpense)} went out, ${c.net >= 0 ? "so you kept " + m(c.net) : "which is " + m(-c.net) + " more than came in"}${c.current ? " so far" : ""}.` + (plan.unpaid.length ? ` ${plan.unpaid.length} planned ${plan.unpaid.length === 1 ? "bill is" : "bills are"} still unpaid.` : "");
+      : `${m(c.monthIncome)} came in and ${m(c.monthExpense)} went out, ${c.net >= 0 ? "so you kept " + m(c.net) : "which is " + m(-c.net) + " more than came in"}${c.current ? " so far" : ""}.` + (c.setAside ? ` ${m(c.setAside)} of the spending went into your savings goals.` : "") + (plan.unpaid.length ? ` ${plan.unpaid.length} planned ${plan.unpaid.length === 1 ? "bill is" : "bills are"} still unpaid.` : "");
     const planRows = l => l.map(x => `<tr><td class="d">${day(x.date)}</td><td>${esc(x.name)}</td><td class="r">${x.unplanned ? '<span class="muted">Not planned</span>' : m(x.planned)}</td><td class="r">${x.actual == null ? '<span class="muted">Not yet</span>' : m(x.actual)}</td></tr>`).join("");
     const table = (h2, l, sum, last) => l.length ? `<h2>${h2}</h2><table class="t"><thead><tr><th>Date</th><th>Name</th><th class="r">Planned</th><th class="r">${last}</th></tr></thead><tbody>${planRows(l)}<tr class="sum"><td colspan="2">Total</td><td class="r">${m(sum.planned)}</td><td class="r">${m(sum.actual)}</td></tr></tbody></table>` : "";
+    const cashRow = (label, n) => `<tr><td>${label}</td><td class="r">${m(n)}</td></tr>`;
+    const cash = txs.length ? `<h2>Cash</h2><table class="t"><thead><tr><th></th><th class="r">Amount</th></tr></thead><tbody>${cashRow("Opening cash", c.opening)}${cashRow("Money in", c.monthIncome)}${cashRow("Money out", -c.monthExpense)}${c.onCard ? cashRow("Charged to credit cards, not paid in cash", c.onCard) : ""}${c.setAside ? cashRow("Spending that went into your goals", c.setAside) : ""}${c.fromGoals ? cashRow("Spent from your goals", c.fromGoals) : ""}<tr class="sum"><td>Closing cash</td><td class="r">${m(c.closing)}</td></tr>${c.gap ? cashRow(c.gap > 0 ? "Cash you have that no record explains" : "Cash missing from your balances", c.gap) + cashRow("Cash on hand", c.closing + c.gap) : ""}</tbody></table>` : "";
     const debts = c.activeDebts.filter(d => M.debtRemaining(d) > 0), left = M.sum(debts, M.debtRemaining);
     const loans = debts.length ? `<h2>Loans, as of today</h2><table class="t"><thead><tr><th>Loan</th><th class="r">Next payment</th><th class="r">Still owed</th><th class="r">Finished</th></tr></thead><tbody>${debts.map(d => { const p = M.debtPayoff(d, d.multiplier || 1, today); return `<tr><td>${esc(d.name)}</td><td class="r">${m(M.debtDue(d))}</td><td class="r">${m(M.debtRemaining(d))}</td><td class="r">${p ? monthLabel(p.month) : ""}</td></tr>`; }).join("")}<tr class="sum"><td>Total</td><td class="r">${m(c.monthlyDebtObligation)}</td><td class="r">${m(left)}</td><td></td></tr></tbody></table>` : "";
     const added = g => M.r2(M.sum((state.savingsLog || []).filter(e => e.goalId === g.id && e.date.slice(0, 7) === month), M.savingEffect));
@@ -75,7 +77,7 @@ h1,h2,.num{font-family:"Baloo 2",Arial,sans-serif}h1{margin:0;font-size:38px;lin
 <div class="top"><div><h1>${esc(title)}</h1><p class="lead">${lead}</p></div><img src="icons/icon-192.png" alt=""></div>
 <div class="figs"><div><span>Money in</span><div class="num">${m(c.monthIncome, 0)}</div></div><div><span>Money out</span><div class="num">${m(c.monthExpense, 0)}</div></div><div><span>Kept</span><div class="num ${c.net < 0 ? "neg" : "pos"}">${m(c.net, 0)}</div></div><div><span>${c.current || c.future ? "Cash on hand today" : "Cash at month end"}</span><div class="num">${m(c.current || c.future ? c.cashOnHand : c.closing, 0)}</div></div></div>
 ${txs.length ? `<div class="two"><div><h2>Where it came from</h2>${bars(Object.entries(by), "#2f7de1", "No income recorded.")}</div><div><h2>Where it went</h2>${bars(c.byCategory.map(x => [cat(x.categoryId), x.amount]), "#e8662a", "No spending recorded.")}</div></div>` : ""}
-${table("Income, planned and received", plan.income, plan.in, "Received")}${table("Bills and spending, planned and paid", plan.bills, plan.out, "Paid")}${loans}${goals}
+${cash}${table("Income, planned and received", plan.income, plan.in, "Received")}${table("Bills and spending, planned and paid", plan.bills, plan.out, "Paid")}${loans}${goals}
 ${advice.length ? `<h2>What to watch</h2><ul>${advice.map(a => `<li><b>${esc(a.title)}</b><span class="muted">${esc(a.body)}</span></li>`).join("")}</ul>` : ""}${journal}
 <p class="end">Prepared on ${long(today)} from entries in Ledger.</p></td></tr></tbody></table></body></html>`;
   }

@@ -450,9 +450,9 @@ function IncomeStatement({ computed }) {
 // ============================================================================
 function PersonalLedger({ computed }) {
   const { state } = useStore();
-  const rows = [...computed.transactionsThisMonth].sort((a, b) => a.date.localeCompare(b.date));
-  // Opening balance: cash on hand minus net of this month's transactions
-  const netThisMonth = rows.reduce((s, r) => s + (r.kind === "income" ? r.amount : -r.amount), 0);
+  const goalName = id => (state.goals.find(g => g.id === id) || {}).name || "a goal";
+  // Goal money sits right after its day's transactions, so the balance follows the cash.
+  const rows = [...computed.transactionsThisMonth, ...computed.kept.map(e => ({ id: "k" + e.id, date: e.date, goal: true, kind: e.amount > 0 ? "income" : "expense", amount: Math.abs(e.amount), particular: (e.amount > 0 ? "Kept in goal: " : "Spent from goal: ") + goalName(e.goalId) }))].sort((a, b) => a.date.localeCompare(b.date) || !!a.goal - !!b.goal || (a.kind !== "income") - (b.kind !== "income"));
   const opening = computed.opening;
   let bal = opening;
   return /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement("div", {
@@ -554,7 +554,7 @@ function PersonalLedger({ computed }) {
   }, fmtMoney(opening, {
     dec: 2
   }))), rows.map(r => {
-    bal += r.kind === "income" ? r.amount : -r.amount;
+    bal += r.kind === "income" ? r.amount : r.chargedCreditId ? 0 : -r.amount;
     const cat = state.categories.find(c => c.id === r.categoryId);
     return /*#__PURE__*/React.createElement("tr", {
       key: r.id,
@@ -665,7 +665,7 @@ function CashFlow({ computed }) {
   const inc = computed.monthIncome;
   const exp = computed.monthExpense;
   const opening = computed.opening;
-  const close = computed.closing;
+  const close = computed.closing, change = Money.r2(close - opening), kept = computed.setAside, spent = computed.fromGoals, card = computed.onCard, gap = computed.gap;
   const byCat = computed.byCategory;
   const Line = ({
     label,
@@ -724,7 +724,7 @@ function CashFlow({ computed }) {
       color: "var(--muted)",
       fontFamily: "var(--font-mono)"
     }
-  }, "Opening cash \u2192 Closing cash \xB7 \u20B1"), /*#__PURE__*/React.createElement("table", {
+  }, "From opening cash to closing cash"), React.createElement("div", { className: "lx-row lx-wrap", style: { marginTop: 10 } }, React.createElement(OpeningCash, null), React.createElement(ReconcileButton, { size: "sm" })), gap !== 0 && React.createElement("div", { className: "lx-note", style: { marginTop: 12 } }, gap > 0 ? "You hold " + fmtMoney(gap, { dec: 2 }) + " more than your records explain. Reconcile to record what it was." : "You hold " + fmtMoney(-gap, { dec: 2 }) + " less than your records say. Reconcile to record what it was."), /*#__PURE__*/React.createElement("table", {
     style: {
       width: "100%",
       borderCollapse: "collapse",
@@ -773,7 +773,7 @@ function CashFlow({ computed }) {
     label: "Total cash outflows",
     value: -exp,
     bold: true
-  }), /*#__PURE__*/React.createElement("tr", {
+  }), kept > 0 && React.createElement(Line, { label: "Spending that went into your goals, still yours", value: kept }), spent < 0 && React.createElement(Line, { label: "Spent from your goals", value: spent }), card > 0 && React.createElement(Line, { label: "Charged to credit cards, not paid in cash", value: card }), /*#__PURE__*/React.createElement("tr", {
     style: {
       background: "var(--accent-soft)",
       borderTop: "2px solid var(--accent)",
@@ -793,21 +793,22 @@ function CashFlow({ computed }) {
       fontFamily: "var(--font-num)",
       fontWeight: 700,
       fontSize: 16,
-      color: inc - exp >= 0 ? "var(--accent)" : "var(--down)",
+      color: change >= 0 ? "var(--accent)" : "var(--down)",
       fontVariantNumeric: "tabular-nums"
     }
-  }, inc - exp >= 0 ? "+" : "", fmtMoney(inc - exp, {
+  }, change >= 0 ? "+" : "", fmtMoney(change, {
     dec: 2
   }))), /*#__PURE__*/React.createElement(Line, {
     label: "Closing cash",
     value: close,
     bold: true
-  })))));
+  }), gap !== 0 && React.createElement(Line, { label: gap > 0 ? "Cash you have that no record explains" : "Cash missing from your balances", value: gap }), gap !== 0 && React.createElement(Line, { label: "Cash on hand", value: Money.r2(close + gap), bold: true })))));
 }
 
 // ============================================================================
 // REPORT 4 · Health Summary
 // ============================================================================
+
 function HealthSummary({ computed }) {
   const { state } = useStore();
   const H = computed.health;

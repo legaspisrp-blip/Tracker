@@ -214,3 +214,6 @@
   .rp-card { overflow-x: auto; }
   .rp-card .lx-table th, .rp-card .lx-table td { padding-left: 8px; padding-right: 8px; font-size: 12.5px; }
 }
+
+/* Reconcile */
+.rcn { flex-wrap: wrap; } .rcn-d { width: 92px; text-align: right; }

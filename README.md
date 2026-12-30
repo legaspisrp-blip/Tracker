@@ -120,6 +120,12 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Savings log
 `goals.js` keeps `state.savingsLog`: money added, taken out or moved, with its date and place. Entries show only on the Goals page and never create transactions, but they do move the balances of the accounts involved (`acct` on each entry). Cash on hand is account balances plus savings kept outside any account.
 
+### Opening cash and corrections
+`cash-records.js` holds `state.opening`; each month's opening and closing cash follow from it and the records, and any difference from the real balances is its own line. A bill rule can name a goal (`goalId`, `goalPlace`, `thenGoalId`): paying it is still spending, and a linked savings entry (`txId`) records the money kept. A correction file (`ledgerFix`), opened with Load plan file, puts named records right after a preview.
+
+### Reconciliation
+`reconcile.js` compares typed balances with each account, records or corrects the difference, and can record what `cashGap` (cash held minus opening cash and all records) can't explain. History is in `state.reconciliations`.
+
 ### Transfers
 `transfers.js` keeps `state.transfers`: money moved between two cash accounts. It changes both balances and nothing else; only a bank fee becomes a transaction (`transferId`). Money moved for a goal is saved as a savings entry instead.
 

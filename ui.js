@@ -305,9 +305,11 @@ function Input({
   step,
   min,
   max,
-  style
+  style,
+  "aria-label": label
 }) {
   return /*#__PURE__*/React.createElement("input", {
+    "aria-label": label,
     type: type,
     value: value ?? "",
     onChange: e => onChange(type === "number" ? e.target.value === "" ? "" : parseFloat(e.target.value) : e.target.value),
@@ -329,9 +331,11 @@ function Select({
   onChange,
   options,
   placeholder,
-  style
+  style,
+  "aria-label": label
 }) {
   return /*#__PURE__*/React.createElement("select", {
+    "aria-label": label,
     value: value ?? "",
     onChange: e => onChange(e.target.value),
     style: {

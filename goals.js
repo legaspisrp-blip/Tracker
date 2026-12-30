@@ -42,13 +42,13 @@
     const base = a => M.r2((a.balance || 0) - ((old && old.acct && old.acct[a.id]) || 0)), after = Object.keys(acct).map(byId).filter(Boolean).map(a => [a, base(a), M.r2(base(a) + acct[a.id])]);
     const save = () => {
       if (!(amount > 0) || !f.date) return toast("Add an amount and a date.", "error");
-      if (f.kind === "in" && !place) return toast("Say where the money is, for example GCash or a bank.", "error");
+      if (f.kind === "in" && !place && !(old && !old.place)) return toast("Say where the money is, for example GCash or a bank.", "error");
       if (f.kind !== "in" && place === null) return toast("There's nothing saved in this goal yet.", "error");
       if (f.kind !== "in" && amount > here.get(place)) return toast("Only " + fmtMoney(here.get(place), { dec: 2 }) + " of this goal is in " + (place || "money with no place recorded") + ".", "error");
       if (f.kind === "move" && (!to || to === place)) return toast("Say which place it moved to.", "error");
       const short = !waiting && after.find(x => x[2] < 0 && x[2] < x[1]);
       if (short) return toast(short[0].name + " only has " + fmtMoney(short[1], { dec: 2 }) + ". Update its balance on Cash Checker, or pick another account.", "error");
-      actions.saveSaving({ id: f.id || "sav_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), goalId: goal.id, kind: f.kind, date: f.date, amount, place, to, accountId: source || null, already: f.kind === "move" && !!f.already, ...(waiting ? {} : { acct }), note: clean(f.note), addedAt: f.addedAt || Date.now() });
+      actions.saveSaving({ id: f.id || "sav_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), goalId: goal.id, kind: f.kind, date: f.date, amount, place, to, accountId: source || null, already: f.kind === "move" && !!f.already, ...(waiting ? {} : { acct }), note: clean(f.note), addedAt: f.addedAt || Date.now(), ...(old && old.txId && f.kind === "in" ? { txId: old.txId } : {}) });
       if (f.kind === "in" && !old) walletCheer();
       toast(old ? "Entry saved." : f.kind === "in" ? "Added " + fmtMoney(amount) + " to " + goal.name + "." : f.kind === "out" ? "Took " + fmtMoney(amount) + " out of " + goal.name + "." : "Moved " + fmtMoney(amount) + " to " + to + ".", "success"); onClose();
     };
@@ -82,7 +82,7 @@
     const places = [...totals].sort((a, b) => (a[0] === "") - (b[0] === "") || b[1].n - a[1].n), most = Math.max(1, ...places.map(x => x[1].n)), sum = M.sum(places, x => x[1].n);
     const shown = log.filter(e => G(e.goalId) && (!goal || e.goalId === goal) && (place === null || e.place === place || (e.kind === "move" && e.to === place))).sort((a, b) => b.date.localeCompare(a.date) || (b.addedAt || 0) - (a.addedAt || 0));
     const months = [...new Set(shown.map(e => e.date.slice(0, 7)))];
-    const what = e => e.kind === "in" ? ["Added to ", e.place] : e.kind === "out" ? ["Taken from ", nameOf(e.place)] : [e.place ? "Moved from " + e.place + " to " : "Placed in ", e.to];
+    const what = e => e.kind === "in" ? [e.place ? "Added to " : "Added, ", e.place || "place not recorded"] : e.kind === "out" ? ["Taken from ", nameOf(e.place)] : [e.place ? "Moved from " + e.place + " to " : "Placed in ", e.to];
     const accountNames = new Set(state.cashAccounts.map(a => a.name.toLowerCase()));
     const firstUnplaced = state.goals.find(g => (!goal || g.id === goal) && placed[g.id].get("") > 0);
     return h("div", { className: "lx" },
@@ -101,12 +101,12 @@
             h("span", { className: "lx-row" }, h("strong", { className: "lx-grow lx-cut" }, nameOf(p), p && !accountNames.has(p.toLowerCase()) && h("span", { className: "lx-small lx-muted", style: { fontWeight: 400 } }, " (not an account)")), h("b", { className: "lx-num" }, fmtMoney(t.n)), h("span", { className: "lx-small lx-muted" }, sum > 0 ? fmtPct(t.n / sum, 0) : "")),
             h("span", { className: "lx-meter", style: { height: 8 } }, h("i", { style: { width: Math.max(0, t.n) / most * 100 + "%", background: p ? "var(--in)" : "var(--border-hi)" } })),
             !goal && h("span", { className: "lx-small lx-muted" }, t.by.map(x => x[0] + " " + fmtMoney(x[1])).join(", ")))),
-            firstUnplaced && h("div", { className: "lx-row lx-wrap lx-small", style: { padding: "4px 8px 6px" } }, h("span", { className: "lx-muted" }, "Saved before this log began."), h(Button, { size: "sm", onClick: () => setEntry({ goalId: firstUnplaced.id, kind: "move", place: "", amount: placed[firstUnplaced.id].get(""), note: "Saved before the log" }) }, "Say where it is")))),
+            firstUnplaced && h("div", { className: "lx-row lx-wrap lx-small", style: { padding: "4px 8px 6px" } }, h("span", { className: "lx-muted" }, "Some savings have no place yet."), h(Button, { size: "sm", onClick: () => setEntry({ goalId: firstUnplaced.id, kind: "move", place: "", amount: placed[firstUnplaced.id].get(""), note: "Saved before the log" }) }, "Say where it is")))),
         h("section", { className: "lx-card" }, h("div", { className: "hd" }, h("div", null, h("h2", { className: "lx-h" }, "Savings log"), h("div", { className: "lx-small lx-muted" }, place !== null ? "Entries for " + nameOf(place) : "Every amount added, taken out or moved")), place !== null && h(Button, { size: "sm", onClick: () => setPlace(null) }, "Show all places")),
           !shown.length ? h(Empty, { title: "No entries yet", body: "Log an amount and it shows here with its date and place.", padding: 34 })
             : months.map(m => h("div", { key: m }, h("h3", { className: "sv-m" }, monthLabel(m)), shown.filter(e => e.date.slice(0, 7) === m).map(e => { const w = what(e);
               return h("div", { key: e.id, className: "lx-line sv-e" }, h("span", { className: "lx-small lx-muted sv-d" }, fmtDate(e.date)),
-                h("div", { className: "lx-grow", style: { minWidth: 0 } }, h("div", null, w[0], h("strong", null, w[1])), h("div", { className: "lx-small lx-muted" }, [G(e.goalId).name, e.note].filter(Boolean).join(". "))),
+                h("div", { className: "lx-grow", style: { minWidth: 0 } }, h("div", null, w[0], h("strong", null, w[1])), h("div", { className: "lx-small lx-muted" }, [G(e.goalId).name, e.txId ? "From the " + (e.note || "bill") + " payment" : e.note].filter(Boolean).join(". "))),
                 h("strong", { className: "lx-num", style: { color: e.kind === "in" ? "var(--up)" : e.kind === "out" ? "var(--down)" : "var(--muted)" } }, (e.kind === "in" ? "+" : e.kind === "out" ? "−" : "") + fmtMoney(e.amount, { dec: e.amount % 1 ? 2 : 0 })),
                 h(IconBtn, { icon: ICONS.edit, title: "Edit entry", onClick: () => setEntry(e) }), h(IconBtn, { icon: ICONS.trash, title: "Delete entry", onClick: () => setDel({ entry: e }) })); }))))),
       entry && h(EntryModal, { start: entry, onClose: () => setEntry(null) }), goalForm,

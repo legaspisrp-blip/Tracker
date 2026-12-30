@@ -384,8 +384,9 @@
     for (const e of state.savingsLog || []) if (waitingSaving(state, e)) { const d = savingDeltas(state, e); for (const k in d) t[k] = r2((t[k] || 0) + d[k]); }
     return t;
   }
-  // The account paydays and bills use unless another is picked.
-  const defaultAccount = state => { const l = state.cashAccounts, a = l.find(x => x.id === state.settings.lastAccount) || l.find(x => x.kind === "bank") || l[0]; return a ? a.id : ""; };
+  // The account paydays and bills use unless another is picked. Never one that
+  // holds nothing but goal savings.
+  const defaultAccount = state => { const held = savedByPlace(state), l = state.cashAccounts.filter(x => !(x.balance > 0 && (held.get(x.name.toLowerCase()) || 0) >= x.balance)), a = l.find(x => x.id === state.settings.lastAccount) || l.find(x => x.kind === "bank") || l[0]; return a ? a.id : ""; };
 
   // --- Timesheets (timesheets.js) ---
   const rateOn = (s, date) => (s.rates || []).filter(r => r.from <= date).pop() || null;

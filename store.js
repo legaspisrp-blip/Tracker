@@ -32,7 +32,7 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
-  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], transfers: [], timesheets: [], invoices: [],
+  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], transfers: [], reconciliations: [], timesheets: [], invoices: [],
   business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
   tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0
@@ -63,6 +63,8 @@ function reducer(state, action) {
       const prev = state.transactions.find(t => t.id === action.id);
       if (!prev) return state;
       const next = { ...prev, ...action.patch };
+      const kept = (state.savingsLog || []).find(e => e.txId === prev.id);
+      if (kept && (kept.amount !== next.amount || kept.date !== next.date)) state = reducer(state, { type: "SAVE_SAVING", entry: { ...kept, amount: next.amount, date: next.date, acct: Object.fromEntries(Object.keys(kept.acct || {}).map(k => [k, next.amount])) } });
       let accs = applyTxToAccounts(state.cashAccounts, prev, "reverse");
       accs = applyTxToAccounts(accs, next, "apply");
       let debts = prev.debtId ? recordDebtTxOnDebts(state.debts, prev, "reverse") : state.debts;
@@ -76,6 +78,8 @@ function reducer(state, action) {
     case "DELETE_TRANSACTION": {
       const prev = state.transactions.find(t => t.id === action.id);
       if (!prev) return state;
+      const kept = (state.savingsLog || []).find(e => e.txId === prev.id);
+      if (kept) state = reducer(state, { type: "DELETE_SAVING", id: kept.id });
       const accs = applyTxToAccounts(state.cashAccounts, prev, "reverse");
       const debts = prev.debtId ? recordDebtTxOnDebts(state.debts, prev, "reverse") : state.debts;
       let credits = prev.creditId ? recordCreditTxOnCredits(state.creditAccounts, prev, "reverse") : state.creditAccounts;
@@ -108,6 +112,14 @@ function reducer(state, action) {
       s = { ...s, cashAccounts: shiftAccounts(shiftAccounts(s.cashAccounts, effect(old), -1), effect(next), 1), transfers: !next ? list.filter(t => t !== old) : old ? list.map(t => t === old ? next : t) : [...list, next] };
       return next && next.fee > 0 ? reducer(s, { type: "ADD_TRANSACTION", payload: { id: feeId(next), transferId: next.id, date: next.date, particular: "Transfer fee", amount: next.fee, kind: "expense", categoryId: "cat-other-exp", accountId: next.from, note: next.fromName + " to " + next.toName } }) : s;
     }
+    // Opening cash, bills kept in a goal and correction files (cash-records.js).
+    case "SET_OPENING": return { ...state, opening: action.opening };
+    case "SET_ASIDE": {
+      const tx = state.transactions.find(t => t.id === action.txId), entry = tx && setAsideEntry(state, tx, action.goal);
+      return entry ? reducer(state, { type: "SAVE_SAVING", entry }) : state;
+    }
+    case "RECONCILE": return applyReconcile(state, action.data);
+    case "APPLY_FIX": return applyFix(state, action.fix);
     // Entries logged before accounts were linked: add them to balances, or not.
     case "LINK_SAVINGS": {
       let accounts = state.cashAccounts;
@@ -153,6 +165,8 @@ function reducer(state, action) {
       const tx = { id: "tx_pay_" + b.id, createdAt: Date.now(), logger: "system", date: action.date, particular: b.name,
         amount: action.amount, kind: "expense", categoryId: b.categoryId || null, accountId: action.accountId || null,
         debtId: b.debtId || null, creditId: b.creditId || null, plannedExpenseId: b.id, note: "" };
+      const kept = setAsideEntry(state, tx, action.goal === undefined ? setAsideFor(state, b) : action.goal);
+      if (kept) state = reducer(state, { type: "SAVE_SAVING", entry: kept });
       return { ...state,
         plannedExpenses: upsertBill(state, b, { status: "completed", completedAt: Date.now(), actualAmount: action.amount }),
         transactions: [...state.transactions.filter(t => t.id !== tx.id), tx],
@@ -502,6 +516,10 @@ function StoreProvider({ children }) {
     saveSaving: entry => dispatch({ type: "SAVE_SAVING", entry }),
     saveTransfer: transfer => dispatch({ type: "SAVE_TRANSFER", transfer }),
     deleteTransfer: id => dispatch({ type: "DELETE_TRANSFER", id }),
+    setOpening: opening => dispatch({ type: "SET_OPENING", opening }),
+    setAside: (txId, goal) => dispatch({ type: "SET_ASIDE", txId, goal }),
+    reconcile: data => dispatch({ type: "RECONCILE", data }),
+    applyFix: fix => dispatch({ type: "APPLY_FIX", fix }),
     linkSavings: add => dispatch({ type: "LINK_SAVINGS", add }),
     deleteSaving: id => dispatch({ type: "DELETE_SAVING", id }),
     deleteGoal: id => dispatch({ type: "DELETE_GOAL", id }),

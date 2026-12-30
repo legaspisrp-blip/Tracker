@@ -17,16 +17,16 @@
   }
 
   function AccountsPanel() {
-    const { state, computed } = useStore(), [form, setForm] = useState(null), held = M.savedByPlace(state), list = state.cashAccounts;
+    const { state, computed } = useStore(), [form, setForm] = useState(null), held = M.savedByPlace(state), list = state.cashAccounts, last = [...(state.reconciliations || [])].sort((a, b) => b.at - a.at)[0];
     const total = (label, n, sub) => h("div", { className: "lx-line" }, h("div", { className: "lx-grow" }, label, sub && h("div", { className: "lx-small lx-muted" }, sub)), h("strong", { className: "lx-num" }, fmtMoney(n, { dec: 2 })));
     return h("section", { className: "lx-card" },
-      h("div", { className: "hd" }, h("h2", { className: "lx-h" }, "Accounts"), h("div", { className: "lx-row" }, list.length > 0 && h(MoveMoneyButton, { size: "sm", variant: "primary" }), h(Button, { size: "sm", icon: ICONS.plus, onClick: () => setForm("new") }, "Add account"))),
+      h("div", { className: "hd" }, h("h2", { className: "lx-h" }, "Accounts"), h("div", { className: "lx-row lx-wrap" }, list.length > 0 && h(MoveMoneyButton, { size: "sm", variant: "primary" }), list.length > 0 && h(ReconcileButton, { size: "sm" }), h(Button, { size: "sm", icon: ICONS.plus, onClick: () => setForm("new") }, "Add account"))),
       list.length > 0 && list.every(a => !a.balance) && h("div", { className: "lx-small lx-muted", style: { padding: "0 18px 12px" } }, "Enter what each account holds today. Paydays, bills and savings move it from there."),
       list.map(a => { const s = held.get(a.name.toLowerCase()) || 0;
         return h("div", { key: a.id, className: "lx-line" }, h("div", { className: "lx-grow", style: { minWidth: 0 } }, h("strong", null, a.name), s > 0 && h("div", { className: "lx-small lx-muted" }, fmtMoney(s) + " of goal savings kept here")),
           h("strong", { className: "lx-num", style: a.balance < 0 ? { color: "var(--down)" } : null }, fmtMoney(a.balance, { dec: 2 })), h(IconBtn, { icon: ICONS.edit, title: "Edit " + a.name, onClick: () => setForm(a) })); }),
       computed.savingsOutside > 0 && total("Savings outside these accounts", computed.savingsOutside, "Say which account holds them on Goals"),
-      total(h("strong", null, "Cash on hand"), computed.cashOnHand),
+      total(h("strong", null, "Cash on hand"), computed.cashOnHand, last && "Last reconciled " + fmtDate(last.date, { year: true })),
       h(AccountForm, { open: !!form, account: form === "new" ? null : form, onClose: () => setForm(null) }));
   }
   Object.assign(window, { SavingsCheck, AccountsPanel });
