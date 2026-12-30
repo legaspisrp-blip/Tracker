@@ -87,5 +87,5 @@ ${cash}${table("Income, planned and received", plan.income, plan.in, "Received")
 ${advice.length ? `<h2>What to watch</h2><ul>${advice.map(a => `<li><b>${esc(a.title)}</b><span class="muted">${esc(a.body)}</span></li>`).join("")}</ul>` : ""}${journal}
 <p class="end">Prepared on ${long(today)} from entries in Ledger.</p></td></tr></tbody></table></body></html>`;
   }
-  Object.assign(window, { reportMonth, monthStats, monthPlan, reportHTML });
+  Object.assign(window, { reportMonth, monthStats, monthPlan, reportHTML, REPORT_CSS: css });
 })();

@@ -112,6 +112,8 @@
   // Debts & bills
   // --------------------------------------------------------------------------
   const debtRemaining = d => Math.max(0, r2((d.monthlyPayment || 0) * ((d.totalMonths || 0) - (d.paidMonths || 0))));
+  // Months one payment covers: by amount when the loan has a pace or the payment is only part of a bill, else one.
+  const debtMonths = (d, tx) => (d.multiplier || tx.part) && d.monthlyPayment ? tx.amount / d.monthlyPayment : 1;
   const debtStep = d => r2((d.monthlyPayment || 0) * (d.multiplier || 1));
   const debtDue = d => Math.min(debtStep(d), debtRemaining(d));
   function debtPayoff(d, multiplier, today) {
@@ -248,10 +250,12 @@
     const it = incomeTax(regime, gross, o), pt = regime === "flat8" ? 0 : r2(gross * PH_TAX.percentageTax);
     return { incomeTax: it, percentageTax: pt, total: r2(it + pt) };
   }
-  function taxYear(state, year, today) {
+  // opts.received: leave out pay that is still expected.
+  function taxYear(state, year, today, opts) {
     const cfg = state.tax || {}, regime = cfg.regime || "flat8", yc = (cfg.years || {})[year] || {}, sources = state.incomeSources || [];
     const taxable = id => { const s = sources.find(x => x.id === id); return !s || s.taxable !== false; };
     const qOf = d => Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1;
+    const only = !!(opts && opts.received), entries = [];
     const Q = [1, 2, 3, 4].map(q => {
       const c = (yc.q || {})[q] || {};
       return { q, received: Number(c.extra) || 0, projected: 0, withheld: Number(c.withheld) || 0, autoWithheld: 0, paid: Number(c.paid) || 0, ptPaid: Number(c.ptPaid) || 0 };
@@ -259,22 +263,26 @@
     for (const t of state.transactions || []) {
       if (t.kind !== "income" || !t.date || t.date.slice(0, 4) !== String(year) || t.taxable === false || !taxable(t.sourceId)) continue;
       const row = Q[qOf(t.date) - 1];
+      entries.push({ q: row.q, date: t.date, name: t.particular, gross: r2(t.amount + (t.withheld || 0)), withheld: t.withheld || 0 });
       row.received += t.amount + (t.withheld || 0); row.autoWithheld += t.withheld || 0;
     }
     for (const p of periodsFor(state, year + "-01-01", year + "-12-31")) {
       if (p.received || p.source.taxable === false || p.payDate < addDays(today, -31)) continue;
       Q[qOf(p.payDate) - 1].projected += p.amount;
+      if (!only) entries.push({ q: qOf(p.payDate), date: p.payDate, name: p.source.name, gross: p.amount, withheld: 0, expected: true });
     }
+    for (const q of Q) { const c = (yc.q || {})[q.q] || {}; if (+c.extra || q.withheld) entries.push({ q: q.q, date: "", name: +c.extra ? "Other income you added" : "Tax withheld you added", gross: +c.extra || 0, withheld: q.withheld }); }
+    entries.sort((a, b) => a.q - b.q || a.date.localeCompare(b.date));
     const received = r2(sum(Q, q => q.received)), projected = r2(received + sum(Q, q => q.projected));
     const o = { mixed: !!cfg.mixed, expenses: Number(yc.expenses) || 0, compensation: Number(yc.compensation) || 0 };
     let cum = 0, credits = 0;
     const qo = Object.assign({}, o, { compensation: 0 });
     for (const q of Q) {
-      q.gross = r2(q.received + q.projected); cum = r2(cum + q.gross);
+      q.gross = r2(q.received + (only ? 0 : q.projected)); cum = r2(cum + q.gross);
       const wh = q.withheld + q.autoWithheld;
       const share = projected ? cum / projected : 0;
       const it = q.q === 4 ? incomeTax(regime, cum, o) : incomeTax(regime, cum, Object.assign({}, qo, { expenses: o.expenses * share }));
-      q.cumulative = cum; q.taxToDate = it;
+      q.cumulative = cum; q.taxToDate = it; q.expensesToDate = r2(o.expenses * (q.q === 4 ? 1 : share));
       q.due = Math.max(0, r2(it - credits - wh));
       credits = r2(credits + wh + (q.paid || q.due));
       q.form = q.q === 4 ? "1701A / 1701" : "1701Q";
@@ -285,7 +293,7 @@
     const compare = ["flat8", "osd", "itemized"].map(r => Object.assign({ regime: r, eligible: r !== "flat8" || projected <= PH_TAX.vatThreshold }, taxTotal(r, projected, o)));
     const total = compare.find(c => c.regime === regime);
     return {
-      year, regime, received, projected, quarters: Q, compare, total,
+      year, regime, received, projected, entries, quarters: Q, compare, total,
       onReceived: taxTotal(regime, received, o), rate: projected ? total.total / projected : 0,
       withheld: r2(sum(Q, q => q.withheld + q.autoWithheld)), paid: r2(sum(Q, q => q.paid + q.ptPaid)),
       overVat: projected > PH_TAX.vatThreshold
@@ -477,7 +485,7 @@
     rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
-    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,
+    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, billId, debtRemaining, debtMonths, debtStep, debtDue, debtPayoff,
     PH_TAX, graduatedTax, incomeTax, taxTotal, taxYear, REMINDER_DEFAULTS, reminders, digestText, icsFor
   };
 })(typeof window !== "undefined" ? window : globalThis);

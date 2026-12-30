@@ -153,7 +153,7 @@ function reducer(state, action) {
       const had = state.transactions.some(t => t.plannedExpenseId === b.id), was = state.plannedExpenses.find(e => e.id === b.id) || {}, split = action.rest || had;
       const tx = { id: split ? uid("tx_pay_" + b.id) : "tx_pay_" + b.id, createdAt: Date.now(), logger: "system", date: action.date, particular: b.name,
         amount: action.amount, kind: "expense", categoryId: b.categoryId || null, accountId: action.accountId || null,
-        debtId: b.debtId || null, creditId: b.creditId || null, plannedExpenseId: b.id, note: "" };
+        debtId: b.debtId || null, creditId: b.creditId || null, plannedExpenseId: b.id, note: "", ...(split ? { part: true } : {}) };
       const kept = setAsideEntry(state, tx, action.goal === undefined ? setAsideFor(state, b) : action.goal);
       if (kept) state = reducer(state, { type: "SAVE_SAVING", entry: kept });
       // "That was all of it" on a later payment closes the bill below its amount.
@@ -342,7 +342,7 @@ function recordDebtTxOnDebts(debts, tx, direction) {
   return debts.map(d => {
     if (d.id !== tx.debtId) return d;
     // A debt paid at 3x its installment moves three months per payment.
-    const months = d.multiplier && d.monthlyPayment ? tx.amount / d.monthlyPayment : 1;
+    const months = Money.debtMonths(d, tx);
     const paidMonths = Math.max(0, Math.round(((d.paidMonths || 0) + delta * months) * 1e6) / 1e6);
     const status = paidMonths >= (d.totalMonths || Infinity) - 0.005 ? "done" : "active";
     return { ...d, paidMonths, status };

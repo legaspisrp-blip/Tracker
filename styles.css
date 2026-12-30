@@ -238,3 +238,13 @@
 .pp-ask { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
 .pp-ask legend { padding: 0 0 8px; font-weight: 600; }
 .pp-ask label { cursor: pointer; }
+
+/* Payment log and tax report */
+.pl-d { width: 92px; flex: none; }
+.tr-sheet { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.tr-h { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+.tr-l { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: 13px; border-top: 1px solid var(--border); }
+.tr-l .lx-num { white-space: nowrap; }
+.tr-l.sum { font-weight: 700; }
+.tr-n { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+@media (max-width: 640px) { .pl-row { flex-wrap: nowrap; } .pl-d { width: 52px; } .tr-b { width: 100%; } .tr-b > * { flex: 1; } }

@@ -850,7 +850,7 @@ function DebtScreen() {
     style: {
       color: "var(--accent)"
     }
-  }, "By due date"), " \u2014 pay what's due soonest. Useful for cash-flow timing."))))), /*#__PURE__*/React.createElement(DebtForm, {
+  }, "By due date"), " \u2014 pay what's due soonest. Useful for cash-flow timing."))))), React.createElement(PayLog, null), /*#__PURE__*/React.createElement(DebtForm, {
     open: showAdd || !!editDebt,
     onClose: () => {
       setShowAdd(false);
@@ -1172,7 +1172,7 @@ function CreditScreen() {
     size: 11
   }, fmtPct(computed.creditUtilization, 1)))), /*#__PURE__*/React.createElement("td", {
     colSpan: 4
-  }))))), /*#__PURE__*/React.createElement(CreditForm, {
+  }))))), React.createElement(PayLog, { credit: true }), /*#__PURE__*/React.createElement(CreditForm, {
     open: showAdd || !!editCred,
     onClose: () => {
       setShowAdd(false);

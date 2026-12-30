@@ -126,6 +126,12 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Paying part of a bill
 A bill can have several payments (transactions with the same `plannedExpenseId`). `part: true` on it keeps it open until they add up; `billsFor` gives `got` and `left`. `settleBill` in store.js works out the status after any payment is added, edited or removed.
 
+### Payment log
+Debt and Credit list every linked payment with what was left after it (`pay-log.js`). It is view only on purpose: changes go through Payments or Transactions.
+
+### Tax filing report
+`tax-report.js` fills a worksheet for 1701Q, 1701A/1701, 2551Q or the whole year from `Money.taxYear`. Print it, save it as a PDF, or email it with EmailJS. Nothing is sent to the BIR.
+
 ### What's still owed
 `Money.openBills` and `Money.openPays` list unpaid bills and unlogged pay, late ones included, up to two months back and never before the start date. Overview, Cash Checker, Forecast, Money Coach, Health and Payments all use them, so their totals agree.
 
