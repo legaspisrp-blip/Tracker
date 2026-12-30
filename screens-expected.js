@@ -66,7 +66,7 @@ function RealizeIncomeModal({ item, onClose }) {
 function CompleteExpenseModal({ item, onClose }) {
   const { state, actions } = useStore();
   const toast = useToast();
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(Money.logDate(state, todayISO()));
   const [amount, setAmount] = useState(String(item.amount));
   const [accountId, setAccountId] = useState(state.cashAccounts[0]?.id || "");
 
@@ -257,7 +257,7 @@ function statusChip(status, dueDate) {
 // Main ExpectedScreen
 // ---------------------------------------------------------------------------
 function ExpectedScreen() {
-  const { state } = useStore();
+  const { state, actions } = useStore();
   const fxRate = useFx().rate;
   const toPHP = (amount, currency) => (currency && currency.toUpperCase() === "USD") ? (amount || 0) * fxRate : (amount || 0);
   const [tab, setTab] = useState("income");
@@ -434,7 +434,7 @@ function ExpectedScreen() {
     (showIncomeForm || editIncome) && React.createElement(ExpectedIncomeEditor, { item: editIncome, onClose: () => { setShowIncomeForm(false); setEditIncome(null); } }),
     (showExpenseForm || editExpense) && React.createElement(PlannedExpenseEditor, { item: editExpense, onClose: () => { setShowExpenseForm(false); setEditExpense(null); } }),
     realizeItem && React.createElement(RealizeIncomeModal, { item: realizeItem, onClose: () => setRealizeItem(null) }),
-    completeItem && React.createElement(CompleteExpenseModal, { item: completeItem, onClose: () => setCompleteItem(null) })
+    completeItem && asksGoal(state, billOf(completeItem)) ? React.createElement(PayModal, { bill: billOf(completeItem), onPay: o => actions.completePlannedExpense(completeItem.id, o.date, o.amount, o.accountId, o.goal), onClose: () => setCompleteItem(null) }) : completeItem && React.createElement(CompleteExpenseModal, { item: completeItem, onClose: () => setCompleteItem(null) })
   );
 }
 

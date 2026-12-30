@@ -4,7 +4,7 @@
 (function () {
   const h = React.createElement, F = React.Fragment, M = Money;
 
-  function BillModal({ bill, month, file, onClose }) {
+  function BillModal({ bill, month, file, onClose, onKeep }) {
     const { state, actions } = useStore(), toast = useToast(), isNew = !bill, [saving, setSaving] = useState(false);
     const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: M.logDate(state, todayISO()), accountId: M.defaultAccount(state), every: false, goal: setAsideFor(state, bill) }
       : { name: "", amount: "", dueDate: month + "-01", fundedBy: "", accountId: "", every: true, categoryId: "cat-other-exp" });
@@ -36,6 +36,8 @@
       toast("Bill saved.", "success"); onClose();
     };
     const payBill = () => {
+      // Ask for the goal here too, unless one is already picked in this window.
+      if (asksGoal(state, bill) && !(f.goal && f.goal.goalId)) { onKeep({ ...bill, fundedBy: f.fundedBy }, { amount: +f.amount, date: f.payDate, accountId: f.accountId }); return onClose(); }
       if (f.every && bill.type === "rec") actions.updateRecurring(bill.refId, goalRule());
       actions.payBill({ ...bill, fundedBy: f.fundedBy }, { date: f.payDate, amount: +f.amount, accountId: f.accountId || null, goal: f.goal && f.goal.goalId ? f.goal : null });
       if (f.accountId) actions.setSetting("lastAccount", f.accountId);
@@ -43,7 +45,7 @@
     };
     const tx = bill && state.transactions.find(t => t.plannedExpenseId === bill.id);
     if (bill && bill.paid) return h(Modal, { open: true, onClose, title: bill.name, width: 520, footer: h(F, null, h(Button, { danger: true, style: { marginRight: "auto" }, onClick: () => { actions.unpayBill(bill.id); toast("Payment removed."); onClose(); } }, "Undo payment"), rc.d ? h(Button, { variant: "primary", disabled: rc.busy || saving, onClick: withReceipt(() => { toast("Receipt saved.", "success"); rc.clear(); setSaving(false); }) }, saving ? "Saving…" : "Save receipt") : h(Button, { variant: "primary", onClick: onClose }, "Close")) },
-      h("div", { style: { display: "flex", flexDirection: "column", gap: 18 } }, h("div", { style: { fontSize: 13.5, lineHeight: 1.6 } }, "Paid ", h("strong", { className: "lx-num" }, fmtMoney(bill.actual, { dec: 2 })), ". Planned ", h("span", { className: "lx-num" }, fmtMoney(bill.amount, { dec: 2 })), ". Undoing puts the money back in its account and the bill back to unpaid."), tx && h(PaidGoal, { tx }),
+      h("div", { style: { display: "flex", flexDirection: "column", gap: 18 } }, tx && h(PaidAmount, { tx, planned: bill.amount }), h("div", { style: { fontSize: 13.5, lineHeight: 1.6 } }, "Undoing puts the money back in its account and the bill back to unpaid."), tx && h(PaidGoal, { tx }),
         h(ReceiptBox, { bill, rc, tx, paid: bill.actual, useLabel: "Change the payment to match", onUse: tx && (amount => { actions.updateTransaction(tx.id, { amount }); toast("Payment changed to " + fmtMoney(amount, { dec: 2 }) + ".", "success"); }) })));
     return h(Modal, { open: true, onClose, title: isNew ? "Add bill" : bill.name, width: 560,
       footer: h(F, null, !isNew && h(Button, { onClick: () => { actions.setBill(bill, { status: bill.skipped ? "pending" : "skipped" }); onClose(); }, style: { marginRight: "auto" } }, bill.skipped ? "Bring back" : "Skip this month"),
@@ -87,9 +89,10 @@
     const loans = state.debts.filter(d => d.status === "active");
 
     const [pace, setPace] = useState({}), late = live.some(b => !b.paid && b.dueDate < today), done = total > 0 && paid >= total;
+    const [keep, setKeep] = useState(null);
     const toggle = (b, el) => {
-      if (b.paid) { actions.unpayBill(b.id); toast(b.name + " back to unpaid."); }
-      else { const from = state.cashAccounts.find(a => a.id === M.defaultAccount(state)); actions.payBill(b, { date: M.logDate(state, today), amount: b.amount, accountId: from ? from.id : null }); toast(b.name + " paid " + fmtMoney(b.amount) + (from ? " from " + from.name : "") + (g => g ? ", kept in " + state.goals.find(x => x.id === g.goalId).name : "")(setAsideFor(state, b)) + ". Untick to undo.", "success"); flyCoin(el); }
+      if (!b.paid) return setKeep({ bill: b, el });
+      actions.unpayBill(b.id); toast(b.name + " back to unpaid.");
     };
     const drop = env => {
       const b = drag; setDrag(null); setOver(null);
@@ -113,8 +116,10 @@
           draggable: !b.paid, onDragStart: ev => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", b.id); setDrag(b); }, onDragEnd: () => { setDrag(null); setOver(null); } },
           b.skipped ? h("span", { style: { width: 24 } }) : h(Tick, { on: b.paid, onClick: e => toggle(b, e.currentTarget), label: b.paid ? "Undo payment of " + b.name : "Mark " + b.name + " paid" }),
           h("button", { type: "button", className: "lx-linkbtn lx-grow lx-cut lx-name", onClick: () => setOpen({ id: b.id }) }, b.name, b.accountLabel && h("span", { className: "lx-muted lx-small" }, "  " + b.accountLabel)),
+          !b.paid && !b.skipped && asksGoal(state, b) && h(Chip, null, "goal"),
           !b.paid && !b.skipped && b.dueDate < today && h(Chip, { tone: "down" }, "late"),
           b.paid && (n => h("button", { type: "button", className: "lx-linkbtn rcpt-i" + (n ? " on" : ""), title: n ? "Receipt saved" : "Add receipt", "aria-label": (n ? "See receipt for " : "Add receipt for ") + b.name, onClick: () => setOpen({ id: b.id }) }, h(Glyph, { d: "M3.5 2V14L5 13L6.5 14L8 13L9.5 14L11 13L12.5 14V2Z M6 5.5H10 M6 8.5H10", size: 16 })))(receiptsFor(state, b.id).length),
+          b.paid && M.r2(b.actual) !== M.r2(b.amount) && h("span", { className: "lx-small lx-muted lx-num" }, "planned " + fmtMoney(b.amount)),
           h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.amount)))));
     };
 
@@ -122,7 +127,7 @@
       h("section", { className: "lx-card lx-pad" },
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
           h("div", { className: "lx-row", style: { gap: 20 } }, h(Wallet, { size: 118, mood: late ? "worried" : "happy" }), h("div", null, h("div", { className: "lx-small lx-muted" }, done ? "All paid" : "Left to pay"), h("div", { className: "lx-big" }, h(Roll, { value: total - paid })), h("div", { className: "lx-small lx-muted lx-num" }, fmtMoney(paid) + " paid of " + fmtMoney(total)), paidBills.length > 0 && h("div", { className: "lx-small lx-muted" }, "Receipts saved for " + paidBills.filter(b => receiptsFor(state, b.id).length).length + " of " + paidBills.length + " paid bills"))),
-          h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: monthLabel(month), onPrev: () => setMonth(m => M.shiftMonth(m, -1)), onNext: () => setMonth(m => M.shiftMonth(m, 1)), onToday: () => setMonth(M.logDate(state, today).slice(0, 7)) }), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setOpen("new") }, "Add bill"))),
+          h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: monthLabel(month), onPrev: () => setMonth(m => M.shiftMonth(m, -1)), onNext: () => setMonth(m => M.shiftMonth(m, 1)), onToday: () => setMonth(M.logDate(state, today).slice(0, 7)) }), h(GoalBills, { bills }), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setOpen("new") }, "Add bill"))),
         h("div", { className: "lx-meter", style: { height: 10, marginTop: 14 }, role: "progressbar", "aria-label": "Bills paid", "aria-valuenow": Math.round(total ? paid / total * 100 : 0), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: { width: (total ? paid / total * 100 : 0) + "%", background: "var(--up)" } }))),
       !bills.length && !state.incomeSources.length ? h("div", { className: "lx-card" }, h(Empty, { icon: ICONS.expenses, title: "No bills for " + monthLabel(month), body: "Add your monthly bills, or load your 2027 plan file to bring in everything from your sheet.", padding: 50, action: h(ImportPlanButton, null) }))
         : h("div", { className: "lx-split" },
@@ -133,7 +138,8 @@
             h("div", { className: "lx-pad", style: { borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "Loan payoff"), h("div", { className: "lx-small lx-muted" }, "Slide to pay more each month and see when it ends.")),
             loans.length > 0 && h("div", { className: "lx-pad" }, h(DebtCurve, { debts: loans, pace, height: 170, from: M.logDate(state, today) })),
             loans.length ? loans.map(d => h(LoanRow, { key: d.id, debt: d, onPace: x => setPace(p => ({ ...p, [d.id]: x })) })) : h(Empty, { title: "No active loans", padding: 30 }))),
-      (open === "new" || opened) && h(BillModal, { key: open.id || "new", bill: opened, file: open.file, month, onClose: () => setOpen(null) }));
+      (open === "new" || opened) && h(BillModal, { key: open.id || "new", bill: opened, file: open.file, month, onKeep: (bill, start) => setKeep({ bill, start }), onClose: () => setOpen(null) }),
+      keep && h(PayModal, { bill: keep.bill, start: keep.start, onPay: o => { actions.payBill(keep.bill, o); if (keep.el) flyCoin(keep.el); }, onClose: () => setKeep(null) }));
   }
   Object.assign(window, { PaymentsScreen });
 })();

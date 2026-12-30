@@ -123,6 +123,9 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Opening cash and corrections
 `cash-records.js` holds `state.opening`; each month's opening and closing cash follow from it and the records, and any difference from the real balances is its own line. A bill rule can name a goal (`goalId`, `goalPlace`, `thenGoalId`): paying it is still spending, and a linked savings entry (`txId`) records the money kept. A correction file (`ledgerFix`), opened with Load plan file, puts named records right after a preview.
 
+### Bills for goals
+`goal-bills.js`: a bill marked `keep` asks for a goal and a wallet every time it is paid, on Payments and on Expected vs Actual.
+
 ### Start date
 `state.trackFrom` hides unpaid paydays, bills and reminders before it (`start-date.js`, `Money.periodsFor`, `Money.billsFor`). Single paydays can be deleted (`payLog[key].removed`, `noSend`) and brought back.
 

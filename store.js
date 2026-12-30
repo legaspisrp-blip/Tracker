@@ -149,6 +149,8 @@ function reducer(state, action) {
         categoryId: pe.categoryId, accountId: action.accountId || pe.accountId || null,
         debtId: pe.debtId || null, creditId: pe.creditId || null,
         note: "Completed from planned expense.", plannedExpenseId: pe.id };
+      const kept = setAsideEntry(state, tx, action.goal === undefined ? setAsideFor(state, billOf(pe)) : action.goal);
+      if (kept) state = reducer(state, { type: "SAVE_SAVING", entry: kept });
       const accs = applyTxToAccounts(state.cashAccounts, tx, "apply");
       let debts = state.debts;
       if (pe.debtId) debts = recordDebtTxOnDebts(state.debts, tx, "apply");
@@ -535,7 +537,7 @@ function StoreProvider({ children }) {
     addPlannedExpense: p => dispatch({ type: "ADD_PLANNED_EXPENSE", payload: p }),
     updatePlannedExpense: (id, patch) => dispatch({ type: "UPDATE_PLANNED_EXPENSE", id, patch }),
     deletePlannedExpense: id => dispatch({ type: "DELETE_PLANNED_EXPENSE", id }),
-    completePlannedExpense: (id, date, amount, accountId) => dispatch({ type: "COMPLETE_PLANNED_EXPENSE", id, date, amount, accountId }),
+    completePlannedExpense: (id, date, amount, accountId, goal) => dispatch({ type: "COMPLETE_PLANNED_EXPENSE", id, date, amount, accountId, goal }),
     realizeIncome: (id, date, amount, accountId) => dispatch({ type: "REALIZE_INCOME", id, date, amount, accountId }),
     setBill: (bill, patch) => dispatch({ type: "SET_BILL", bill, patch }),
     payBill: (bill, o) => dispatch({ type: "PAY_BILL", bill, ...o }),
