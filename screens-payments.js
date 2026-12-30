@@ -60,7 +60,7 @@
   }
 
   function LoanRow({ debt, onPace }) {
-    const { actions } = useStore(), today = todayISO(), saved = debt.multiplier || 1;
+    const { state, actions } = useStore(), today = M.logDate(state, todayISO()), saved = debt.multiplier || 1;
     const [x, setX] = useState(saved);
     useEffect(() => { setX(saved); onPace(null); }, [saved]);
     const rem = M.debtRemaining(debt), now = M.debtPayoff(debt, x, today), slow = M.debtPayoff(debt, 1, today);
@@ -104,9 +104,10 @@
         h("header", null,
           h("div", { className: "lx-row" }, h("span", { className: "lx-dot", style: { background: e.source ? e.source.color : "var(--faint)" } }),
             h("strong", { className: "lx-grow lx-cut", style: { fontSize: 13.5 } }, e.source ? e.source.name : "Not assigned"),
-            e.source && h("span", { className: "lx-num", style: { fontSize: 13, fontWeight: 600, color: short ? "var(--down)" : "var(--text)" } }, short ? fmtMoney(-e.free) + " short" : fmtMoney(e.free) + " free")),
-          e.source && h("div", { className: "lx-meter", "aria-hidden": true }, h("i", { style: { width: e.paid / base * 100 + "%", background: "var(--up)" } }), h("i", { style: { width: Math.min(e.assigned, Math.max(e.expected, e.paid)) / base * 100 - e.paid / base * 100 + "%", background: "var(--border-hi)" } }), short && h("i", { style: { width: -e.free / base * 100 + "%", background: "var(--down)" } })),
-          h("div", { className: "lx-small lx-muted", style: { marginTop: 6 } }, e.source ? [fmtMoney(e.assigned), " in bills from ", fmtMoney(e.expected), e.received ? " (received " + fmtMoney(e.received) + ")" : " expected"] : "Drag a bill onto a paycheck, or open it to choose one.")),
+            e.source && !(e.quiet && !e.bills.length) && h("span", { className: "lx-num", style: { fontSize: 13, fontWeight: 600, color: short ? "var(--down)" : "var(--text)" } }, short ? fmtMoney(-e.free) + " short" : fmtMoney(e.free) + " free")),
+          e.source && !(e.quiet && !e.bills.length) && h("div", { className: "lx-meter", "aria-hidden": true }, h("i", { style: { width: e.paid / base * 100 + "%", background: "var(--up)" } }), h("i", { style: { width: Math.min(e.assigned, Math.max(e.expected, e.paid)) / base * 100 - e.paid / base * 100 + "%", background: "var(--border-hi)" } }), short && h("i", { style: { width: -e.free / base * 100 + "%", background: "var(--down)" } })),
+          h("div", { className: "lx-small lx-muted", style: { marginTop: 6 } }, e.quiet ? [e.bills.length ? fmtMoney(e.assigned) + " in bills. " : "", "No payday here.", e.next ? " Next is " + fmtDate(e.next) + "." : "", e.left && (e.left.removed ? " You deleted the one on " : " The one on ") + fmtDate(e.left.date) + (e.left.removed ? "." : " is before your start date.")] : e.source ? [fmtMoney(e.assigned), " in bills from ", fmtMoney(e.expected), e.received ? " (received " + fmtMoney(e.received) + ")" : " expected"] : "Drag a bill onto a paycheck, or open it to choose one."),
+          e.left && h(Button, { size: "sm", style: { marginTop: 8 }, onClick: () => { actions.logPay(e.left.key, e.left.removed ? { removed: false } : { payDate: state.trackFrom }); toast(e.source.name + " payday added.", "success"); } }, e.left.removed ? "Bring it back" : "Count it on " + fmtDate(state.trackFrom))),
         e.bills.map(b => h("div", { key: b.id, className: "lx-bill" + (b.paid ? " done" : b.skipped ? " skip" : "") + (drag && drag.id === b.id ? " drag" : "") + (fileOver === b.id ? " file" : ""),
           onDragOver: ev => { if (!drag && !b.skipped && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); setFileOver(b.id); } }, onDragLeave: ev => { if (!ev.currentTarget.contains(ev.relatedTarget)) setFileOver(null); }, onDrop: ev => { if (fileOver !== b.id) return; ev.preventDefault(); ev.stopPropagation(); setFileOver(null); setOpen({ id: b.id, file: ev.dataTransfer.files[0] }); },
           draggable: !b.paid, onDragStart: ev => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", b.id); setDrag(b); }, onDragEnd: () => { setDrag(null); setOver(null); } },
@@ -121,16 +122,16 @@
       h("section", { className: "lx-card lx-pad" },
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
           h("div", { className: "lx-row", style: { gap: 20 } }, h(Wallet, { size: 118, mood: late ? "worried" : "happy" }), h("div", null, h("div", { className: "lx-small lx-muted" }, done ? "All paid" : "Left to pay"), h("div", { className: "lx-big" }, h(Roll, { value: total - paid })), h("div", { className: "lx-small lx-muted lx-num" }, fmtMoney(paid) + " paid of " + fmtMoney(total)), paidBills.length > 0 && h("div", { className: "lx-small lx-muted" }, "Receipts saved for " + paidBills.filter(b => receiptsFor(state, b.id).length).length + " of " + paidBills.length + " paid bills"))),
-          h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: monthLabel(month), onPrev: () => setMonth(m => M.shiftMonth(m, -1)), onNext: () => setMonth(m => M.shiftMonth(m, 1)), onToday: () => setMonth(today.slice(0, 7)) }), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setOpen("new") }, "Add bill"))),
+          h("div", { className: "lx-row lx-wrap" }, h(Stepper, { label: monthLabel(month), onPrev: () => setMonth(m => M.shiftMonth(m, -1)), onNext: () => setMonth(m => M.shiftMonth(m, 1)), onToday: () => setMonth(M.logDate(state, today).slice(0, 7)) }), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setOpen("new") }, "Add bill"))),
         h("div", { className: "lx-meter", style: { height: 10, marginTop: 14 }, role: "progressbar", "aria-label": "Bills paid", "aria-valuenow": Math.round(total ? paid / total * 100 : 0), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: { width: (total ? paid / total * 100 : 0) + "%", background: "var(--up)" } }))),
       !bills.length && !state.incomeSources.length ? h("div", { className: "lx-card" }, h(Empty, { icon: ICONS.expenses, title: "No bills for " + monthLabel(month), body: "Add your monthly bills, or load your 2027 plan file to bring in everything from your sheet.", padding: 50, action: h(ImportPlanButton, null) }))
         : h("div", { className: "lx-split" },
           h("div", { className: "lx-two" }, halves.map(x => h("div", { key: x.half, style: { display: "flex", flexDirection: "column", gap: 10 } },
-            h("div", null, h("h2", { className: "lx-h" }, "Due the " + (x.half === 1 ? "1st" : "15th")), h("div", { className: "lx-small lx-muted" }, "From paydays " + fmtDate(x.from) + " – " + fmtDate(x.to) + " · ", h("span", { style: { color: x.expected < x.assigned ? "var(--down)" : "inherit" } }, fmtMoney(x.expected - x.assigned) + " left over"))),
+            h("div", null, h("h2", { className: "lx-h" }, "Due the " + (x.half === 1 ? "1st" : "15th")), h("div", { className: "lx-small lx-muted" }, (x.from === x.to ? "From paydays on " + fmtDate(x.from) : "From paydays " + fmtDate(x.from) + " – " + fmtDate(x.to)) + " · ", h("span", { style: { color: x.expected < x.assigned ? "var(--down)" : "inherit" } }, fmtMoney(x.expected - x.assigned) + " left over"))),
             x.envelopes.map(e => envelope(e, x.half))))),
           h("section", { className: "lx-card" },
             h("div", { className: "lx-pad", style: { borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "Loan payoff"), h("div", { className: "lx-small lx-muted" }, "Slide to pay more each month and see when it ends.")),
-            loans.length > 0 && h("div", { className: "lx-pad" }, h(DebtCurve, { debts: loans, pace, height: 170 })),
+            loans.length > 0 && h("div", { className: "lx-pad" }, h(DebtCurve, { debts: loans, pace, height: 170, from: M.logDate(state, today) })),
             loans.length ? loans.map(d => h(LoanRow, { key: d.id, debt: d, onPace: x => setPace(p => ({ ...p, [d.id]: x })) })) : h(Empty, { title: "No active loans", padding: 30 }))),
       (open === "new" || opened) && h(BillModal, { key: open.id || "new", bill: opened, file: open.file, month, onClose: () => setOpen(null) }));
   }

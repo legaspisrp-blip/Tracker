@@ -95,10 +95,10 @@
 
   // --------------------------------------------------------------------------
   // Total still owed, month by month: at the chosen pace, and at 1× only.
-  function DebtCurve({ debts, pace = {}, height = 210 }) {
+  function DebtCurve({ debts, pace = {}, height = 210, from = todayISO() }) {
     const data = useMemo(() => {
       const live = debts.filter(d => d.status === "active"), l = live.map(d => ({ a: M.debtRemaining(d), b: M.debtRemaining(d), one: d.monthlyPayment || 0, x: (pace[d.id] || d.multiplier || 1) * (d.monthlyPayment || 0) })), out = [];
-      let m = todayISO().slice(0, 7);
+      let m = from.slice(0, 7);
       for (let k = 0; k < 61; k++) {
         out.push({ x: M.parse(m + "-01").toLocaleDateString("en-PH", { month: "short", year: "2-digit" }), title: monthLabel(m), a: M.r2(M.sum(l, d => d.a)), b: M.r2(M.sum(l, d => d.b)) });
         if (out[k].a <= 0 && out[k].b <= 0) break;
@@ -106,7 +106,7 @@
         m = M.shiftMonth(m, 1);
       }
       return out;
-    }, [debts, pace]);
+    }, [debts, pace, from]);
     return h(AreaChart, { data, height, label: "Loans still owed by month", lines: [{ key: "a", label: "Your pace", color: "var(--in)", fill: .1 }, { key: "b", label: "Paying 1× only", color: "var(--faint)", dotted: true }] });
   }
 
@@ -121,7 +121,7 @@
       h(FlowPanel, { setActive }),
       h(HistoryPanel, { onEdit: setEdit }),
       h("div", { className: "lx-split" },
-        h("div", { className: "lx", style: { padding: 0 } }, debts.length > 0 && h("section", { className: "lx-card" }, h(Head, { title: "Loans, all the way to zero", sub: fmtMoney(computed.remainingPrincipal) + " left, " + fmtPct(computed.debtPaidPct, 0) + " paid" }, h(Button, { size: "sm", onClick: () => setActive("payments") }, "Change the pace")), h("div", { className: "lx-pad" }, h(DebtCurve, { debts }))),
+        h("div", { className: "lx", style: { padding: 0 } }, debts.length > 0 && h("section", { className: "lx-card" }, h(Head, { title: "Loans, all the way to zero", sub: fmtMoney(computed.remainingPrincipal) + " left, " + fmtPct(computed.debtPaidPct, 0) + " paid" }, h(Button, { size: "sm", onClick: () => setActive("payments") }, "Change the pace")), h("div", { className: "lx-pad" }, h(DebtCurve, { from: M.logDate(state, todayISO()), debts }))),
           h("section", { className: "lx-card" }, h(Head, { title: "Latest transactions" }, h("div", { className: "lx-row" }, h(Button, { size: "sm", onClick: () => setActive("transactions") }, "See all " + state.transactions.length), h(Button, { size: "sm", icon: ICONS.plus, onClick: openAddTx }, "Add"))), recent.length ? h(TransactionsTable, { rows: recent, onEdit: setEdit }) : h(Empty, { title: "Nothing logged yet", padding: 30 }))),
         h("div", { className: "lx", style: { padding: 0 } }, h(NeedsAttention, { setActive }),
           state.goals.length > 0 && h("section", { className: "lx-card" }, h(Head, { title: "Goals" }, h(Button, { size: "sm", onClick: () => setActive("goals") }, "Open")), h("div", { className: "lx-pad goals" }, state.goals.slice(0, 4).map(g => { const p = Math.min(1, (g.saved || 0) / (g.target || 1)); return h("div", { key: g.id }, h("div", { className: "lx-row", style: { justifyContent: "space-between" } }, h("span", { className: "lx-cut" }, g.name), h("b", { className: "lx-num" }, fmtPct(p, 0))), h("div", { className: "lx-meter" }, h("i", { style: { width: p * 100 + "%", background: "var(--up)" } })), h("div", { className: "lx-small lx-muted" }, fmtMoney(g.saved || 0) + " of " + fmtMoney(g.target))); }))))),

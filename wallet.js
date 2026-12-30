@@ -66,7 +66,7 @@
     if (next) say(`${next.source.name} pays ${money(next.amount)} ${M.when(M.diffDays(next.payDate, today))}.`, "happy", { label: "Open Earnings", screen: "earnings" });
     const top = computed.byCategory[0];
     if (top && computed.monthExpense) say(`${top.category ? top.category.name : "Uncategorized"} took the most this month: ${money(top.amount)}, or ${Math.round(top.amount / computed.monthExpense * 100)}% of spending.`, "happy");
-    const ends = state.debts.filter(d => d.status === "active").map(d => M.debtPayoff(d, d.multiplier || 1, today)).filter(Boolean).map(p => p.month).sort();
+    const ends = state.debts.filter(d => d.status === "active").map(d => M.debtPayoff(d, d.multiplier || 1, M.logDate(state, today))).filter(Boolean).map(p => p.month).sort();
     if (ends.length) say(`Keep this pace and your last loan ends in ${monthLabel(ends[ends.length - 1])}.`, "happy", { label: "Try paying faster", screen: "payments" });
     if (fx.live) say(`A US dollar is worth ₱${(fx.rate + 1e-6).toFixed(2)} right now.`, "happy");
     if (!out.length) say(computed.isEmpty ? "I'm empty! Tell me who pays you and what you pay." : "Nothing is due. Enjoy the quiet.", computed.isEmpty ? "sleepy" : "happy");

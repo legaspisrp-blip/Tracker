@@ -90,7 +90,7 @@
       if (!(opts && opts.nominal)) for (const k in log) { const d = k.slice(s.id.length + 1), at = log[k] && log[k].payDate; if (at && at >= from && at <= to && k === s.id + "|" + d && !days.includes(d)) days.push(d); }
       for (const d of days) {
         const key = s.id + "|" + d, l = log[key] || {}, base = s.weekendPay === "prev" ? prevWorkday(d) : d, carried = !!T && base === eve;
-        if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate && !(carried && s.startDate <= T)) continue;
+        if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate && !(l.payDate >= s.startDate) && !(carried && s.startDate <= T)) continue;
         const payDate = l.payDate || (carried ? T : base);
         if (T && payDate < T && !l.received || l.removed && !all) continue;
         const ref = opts && opts.nominal ? d : payDate;
@@ -182,19 +182,27 @@
     return [p + "-16", p + "-" + pad(eomDay(q[0], q[1] - 1))];
   }
   function budgetFor(state, month, today) {
-    const bills = billsFor(state, month, today);
+    // In the month records start, nothing came before, so paydays on the start
+    // date itself pay the bills due on the 1st.
+    const bills = billsFor(state, month, today), T = state.trackFrom, first = !!T && T === month + "-01", opts = { nominal: true, includeBeforeStart: true };
+    const sources = (state.incomeSources || []).filter(s => !s.archived);
     return [1, 2].map(half => {
-      const w = cutoffWindow(month, half);
-      const pays = periodsFor(state, w[0], w[1], { nominal: true, includeBeforeStart: true });
+      const w = cutoffWindow(month, half), early = first && half === 1;
+      const pays = periodsFor(state, w[0], early ? T : w[1], opts).filter(p => !first || (p.payDate === T) === early);
+      const every = periodsFor({ ...state, trackFrom: null }, w[0], early ? T : w[1], { ...opts, includeRemoved: true });
       const mine = bills.filter(b => (Number(b.dueDate.slice(8)) < 15 ? 1 : 2) === half);
-      const envelopes = (state.incomeSources || []).filter(s => !s.archived).map(s => {
+      const envelopes = sources.map(s => {
         const ps = pays.filter(p => p.source.id === s.id), bs = mine.filter(b => b.fundedBy === s.id);
-        return makeEnvelope(s.id, s, ps, bs);
-      }).filter(e => e.pays.length || e.bills.length);
-      const loose = mine.filter(b => !b.fundedBy || !(state.incomeSources || []).some(s => s.id === b.fundedBy && !s.archived));
+        const e = makeEnvelope(s.id, s, ps, bs); if (ps.length) return e;
+        // Say why this client has no paycheck here, and what was left out.
+        const out = every.filter(p => p.source.id === s.id && (p.removed || early && p.nominal < T)).pop();
+        const next = periodsFor({ ...state, incomeSources: [s] }, addDays(w[1], 1), addDays(w[1], 62)).find(p => !first || p.payDate !== T);
+        return { ...e, quiet: true, left: out ? { key: out.key, date: out.payDate, removed: out.removed } : null, next: next ? next.payDate : null };
+      }).sort((a, b) => !!(a.quiet && !a.bills.length) - !!(b.quiet && !b.bills.length));
+      const loose = mine.filter(b => !b.fundedBy || !sources.some(s => s.id === b.fundedBy));
       if (loose.length) envelopes.push(makeEnvelope("none", null, [], loose));
       return {
-        half, from: w[0], to: w[1], envelopes, bills: mine,
+        half, from: early ? T : first ? addDays(T, 1) : w[0], to: early ? T : w[1], envelopes, bills: mine,
         expected: sum(envelopes, e => e.expected), assigned: sum(envelopes, e => e.assigned),
         paid: sum(mine, b => b.paid ? b.actual : 0)
       };
