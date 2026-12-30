@@ -73,6 +73,16 @@
       if (tx) s.transactions = s.transactions.map(t => t === tx ? { ...t, id, particular: src.name, sourceId: src.id, categoryId: src.categoryId || t.categoryId, payKey: p.to, note: p.note || "" } : t);
       s.incomeSources = s.incomeSources.map(x => x === src && p.startDate && x.startDate > p.startDate ? { ...x, startDate: p.startDate } : x);
     }
+    if (p && p.payDate && (s.payLog[p.to] || {}).received) s.payLog = { ...s.payLog, [p.to]: { ...s.payLog[p.to], payDate: p.payDate } };
+    // Paydays and income on one date move to another; later paydays keep their schedule.
+    if (fix.shift) {
+      const { from, to } = fix.shift, log = { ...s.payLog };
+      for (const q of M.periodsFor(s, from, from)) log[q.key] = { ...log[q.key], payDate: to };
+      for (const k in log) if (log[k].receivedDate === from) log[k] = { ...log[k], receivedDate: to };
+      s.payLog = log;
+      s.transactions = s.transactions.map(t => t.kind === "income" && t.date === from ? { ...t, date: to } : t);
+      s.expectedIncome = s.expectedIncome.map(e => e.expectedDate === from ? { ...e, expectedDate: to } : e);
+    }
     const acc = {}, goal = {};
     for (const w of fix.accounts || []) {
       let a = s.cashAccounts.find(x => low(x.name) === low(w.name)) || s.cashAccounts.find(x => hit(x, w));
@@ -111,7 +121,9 @@
     const cash = s => computeStats(s).cashOnHand, month = fix.opening.date.slice(0, 7), A = cashFor(state, month, cash(state)), B = cashFor(next, month, cash(next)), rows = [["Opening cash", A.opening, B.opening], ["Cash on hand", cash(state), cash(next)]];
     for (const a of next.cashAccounts) { const o = state.cashAccounts.find(x => x.id === a.id); if (!o || o.balance !== a.balance) rows.push([a.name + (o ? "" : " (new account)"), o ? o.balance : null, a.balance]); }
     for (const g of next.goals) { const o = state.goals.find(x => x.id === g.id); if (!o || o.saved !== g.saved) rows.push([g.name + (o ? " goal" : " (new goal)"), o ? o.saved : null, g.saved]); }
-    const texts = [...next.transactions.filter(t => !state.transactions.some(x => x.id === t.id)).map(t => { const old = fix.pay && t.payKey === fix.pay.to && state.transactions.find(x => x.payKey === fix.pay.from); return old ? money(t.amount) + " pay changes from " + old.particular + " to " + t.particular : t.particular + " of " + money(t.amount) + " is added as income"; }),
+    const moved = fix.shift ? M.periodsFor(state, fix.shift.from, fix.shift.from).filter(q => (next.payLog[q.key] || {}).payDate === fix.shift.to && !(fix.pay && q.key === fix.pay.from && q.received)).map(q => q.source.name) : [];
+    const again = fix.pay && (state.payLog[fix.pay.from] || {}).received ? next.incomeSources.filter(x => x.id === fix.pay.from.split("|")[0]).map(x => x.name) : [], movers = [...new Set([...moved, ...again])];
+    const texts = [...(movers.length && fix.shift ? ["Paydays on " + fmtDate(fix.shift.from, { year: true }) + " move to " + fmtDate(fix.shift.to, { year: true }) + ": " + movers.join(", ") + ". Later paydays keep their schedule"] : []), ...next.transactions.filter(t => !state.transactions.some(x => x.id === t.id)).map(t => { const old = fix.pay && t.payKey === fix.pay.to && state.transactions.find(x => x.payKey === fix.pay.from); return old ? money(t.amount) + " pay changes from " + old.particular + " to " + t.particular : t.particular + " of " + money(t.amount) + " is added as income"; }),
       ...next.savingsLog.filter(e => e.txId && !(state.savingsLog || []).some(x => x.txId === e.txId)).map(e => next.transactions.find(t => t.id === e.txId).particular + " of " + money(e.amount) + " stays an expense, and its money goes into " + next.goals.find(g => g.id === e.goalId).name)];
     const changed = texts.length || SyncMerge.canon(SyncMerge.shared(state)) !== SyncMerge.canon(SyncMerge.shared(next));
     const run = () => { downloadBackup(state); actions.backupNow(); actions.applyFix(fix); toast("Records corrected. A backup of the old ones just downloaded.", "success"); onClose(); };

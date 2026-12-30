@@ -81,7 +81,10 @@
     for (const s of state.incomeSources || []) {
       if (s.archived) continue;
       // Look a little wider than asked, because weekends can move a date.
-      for (const d of nominalPaydays(s, addDays(from, -4), addDays(to, 4))) {
+      const days = nominalPaydays(s, addDays(from, -4), addDays(to, 4));
+      // A payday moved by hand counts where it moved to, however far that is.
+      if (!(opts && opts.nominal)) for (const k in log) { const d = k.slice(s.id.length + 1), at = log[k] && log[k].payDate; if (at && at >= from && at <= to && k === s.id + "|" + d && !days.includes(d)) days.push(d); }
+      for (const d of days) {
         if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate) continue;
         const key = s.id + "|" + d, l = log[key] || {};
         const payDate = l.payDate || (s.weekendPay === "prev" ? prevWorkday(d) : d);
