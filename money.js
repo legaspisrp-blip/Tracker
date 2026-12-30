@@ -87,13 +87,13 @@
       // Look a little wider than asked, because weekends can move a date.
       const days = nominalPaydays(s, addDays(from, -4), addDays(to, 4));
       // A payday moved by hand counts where it moved to, however far that is.
-      if (!(opts && opts.nominal)) for (const k in log) { const d = k.slice(s.id.length + 1), at = log[k] && log[k].payDate; if (at && at >= from && at <= to && k === s.id + "|" + d && !days.includes(d)) days.push(d); }
+      for (const k in log) { const d = k.slice(s.id.length + 1), at = log[k] && log[k].payDate; if (at && at >= from && at <= to && k === s.id + "|" + d && !days.includes(d)) days.push(d); }
       for (const d of days) {
         const key = s.id + "|" + d, l = log[key] || {}, base = s.weekendPay === "prev" ? prevWorkday(d) : d, carried = !!T && base === eve;
         if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate && !(l.payDate >= s.startDate) && !(carried && s.startDate <= T)) continue;
         const payDate = l.payDate || (carried ? T : base);
         if (T && payDate < T && !l.received || l.removed && !all) continue;
-        const ref = opts && opts.nominal ? d : payDate;
+        const ref = opts && opts.nominal && !l.payDate ? d : payDate;
         if (ref < from || ref > to) continue;
         const due = l.noSend && !all ? null : nominalSend(s, d), send = due && T && due < T ? T : due, cov = coverage(s, d);
         out.push({
@@ -426,7 +426,7 @@
   // What picking dates for one period changes: { logs: {key: patch}, cutoffs }.
   // Its neighbours move so that no day is missed or paid twice.
   function coveragePlan(state, s, p, from, to, repeat) {
-    const near = periodsFor({ ...state, incomeSources: [s] }, addDays(p.payDate, -400), addDays(p.payDate, 800), { includeRemoved: true }), i = near.findIndex(x => x.key === p.key), before = near[i - 1], after = near[i + 1], logs = {};
+    const near = periodsFor({ ...state, incomeSources: [s] }, addDays(p.payDate, -400), addDays(p.payDate, 800), { includeRemoved: true }).sort((a, b) => a.nominal.localeCompare(b.nominal)), i = near.findIndex(x => x.key === p.key), before = near[i - 1], after = near[i + 1], logs = {};
     if (!from || !to || to < from) return { error: "The To date has to be on or after the From date." };
     if (diffDays(to, from) > 92) return { error: "Pick three months or less." };
     if (before && before.covFrom >= from) return { error: "That takes every day of the period before, " + shortDate(before.covFrom) + " to " + shortDate(before.covTo) + "." };

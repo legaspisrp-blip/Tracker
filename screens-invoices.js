@@ -58,7 +58,7 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
     return h("div", { className: "lx-form" }, f("Your name or business", "name"), f("TIN", "tin"), f("Email", "email", { type: "email" }), f("Phone", "phone"), f("Address", "address", { area: true }, true), f("Payment details", "payTo", { area: true, hint: "Bank, account name and number, GCash or Wise" }, true), f("Invoice number prefix", "prefix"), f("Next number", "nextNumber", { type: "number" }));
   }
   function InvoiceEditor({ invoice, pay, onClose }) {
-    const { state, actions } = useStore(), toast = useToast(), biz = state.business, s0 = pay && pay.source;
+    const { state, actions } = useStore(), toast = useToast(), fx = useFx(), biz = state.business, s0 = pay && pay.source;
     const number = (biz.prefix || "") + String(biz.nextNumber || 1).padStart(4, "0");
     const [f, setF] = useState(() => invoice || {
       id: uid("inv"), docType: "invoice", kind: "created", status: "draft", number, currency: (pay && pay.currency) || "PHP", payKey: pay ? pay.key : null, sourceId: s0 ? s0.id : "",
@@ -71,24 +71,32 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
     const item = (i, k, v) => set("items", f.items.map((x, j) => j === i ? { ...x, [k]: v } : x));
     const pick = id => { const s = state.incomeSources.find(x => x.id === id); setF(x => ({ ...x, sourceId: id, ...(s ? { clientName: s.name, clientAddress: s.clientAddress || "", clientTin: s.clientTin || "", clientEmail: s.clientEmail || "" } : {}) })); };
     const save = patch => {
+      if (f.payKey && f.status !== "paid" && f.dueDate && state.trackFrom && f.dueDate < state.trackFrom) { toast("Your records start on " + fmtDate(state.trackFrom, { year: true }) + ". Pick a due date from then on.", "error"); return null; }
       if (!f.clientName.trim() || !(t.total > 0)) { toast("Add a client and at least one line with an amount.", "error"); return null; }
       const inv = { ...f, ...patch, total: t.total, updatedAt: Date.now() };
       if (!state.invoices.some(x => x.id === inv.id) && inv.number === number) actions.patchSection("business", { nextNumber: (+biz.nextNumber || 1) + 1 });
       actions.saveItem("invoices", inv);
-      if (inv.status === "sent" && inv.payKey) actions.logPay(inv.payKey, { sent: true, sentDate: todayISO() });
+      const linked = inv.payKey && inv.status !== "paid" && payByKey(state, inv.payKey);
+      if (linked) {
+        const patch = inv.status === "sent" && !isLocked(linked) ? sentPatch(state, linked, fx.rate, inv) : {};
+        if (inv.dueDate && inv.dueDate !== linked.payDate && !linked.received) patch.payDate = inv.dueDate;
+        if (Object.keys(patch).length) actions.logPay(inv.payKey, patch);
+      }
       setF(inv); return inv;
     };
+    const locked = f.status !== "draft" && state.invoices.some(x => x.id === f.id);
     const mail = () => {
-      if (!save({ status: "sent" })) return;
+      if (!locked && !save({ status: "sent" })) return;
       const body = "Hi,\n\nPlease find attached invoice " + f.number + " for " + f.items.map(i => i.desc).join("; ") + ".\n\nTotal due: " + (f.currency === "USD" ? "$" : "PHP ") + t.total.toLocaleString("en-PH", { minimumFractionDigits: 2 }) + "\nDue: " + longDate(f.dueDate) + "\n\nThank you,\n" + (biz.name || "");
       window.location.href = "mailto:" + encodeURIComponent(f.clientEmail || "") + "?subject=" + encodeURIComponent("Invoice " + f.number + (biz.name ? " from " + biz.name : "")) + "&body=" + encodeURIComponent(body);
-      toast("Marked as sent. Attach the PDF to the email that just opened.", "success"); onClose();
+      toast((locked ? "" : "Marked as sent. ") + "Attach the PDF to the email that just opened.", "success"); onClose();
     };
     return h(Modal, { open: true, onClose, width: 1080, title: "Invoice " + f.number,
-      footer: h("div", { className: "lx-row lx-wrap", style: { width: "100%", justifyContent: "flex-end" } }, h(Button, { onClick: () => { if (save()) { toast("Draft saved.", "success"); onClose(); } }, style: { marginRight: "auto" } }, "Save"),
-        h(Button, { icon: ICONS.download, onClick: () => { const i = save(); if (i) printInvoice(i, biz); } }, "Save as PDF"), f.status === "draft" && h(Button, { onClick: () => { if (save({ status: "sent" })) { toast("Marked as sent.", "success"); onClose(); } } }, "Mark sent"), h(Button, { variant: "primary", onClick: mail }, "Email client")) },
+      footer: h("div", { className: "lx-row lx-wrap", style: { width: "100%", justifyContent: "flex-end" } }, locked ? h(F, null, f.status === "sent" && h(Button, { onClick: () => { f.payKey ? actions.logPay(f.payKey, REOPEN) : actions.saveItem("invoices", { id: f.id, status: "draft" }); setF({ ...f, status: "draft" }); toast("Reopened.", "success"); }, style: { marginRight: "auto" } }, "Reopen to edit")) : h(Button, { onClick: () => { if (save()) { toast("Draft saved.", "success"); onClose(); } }, style: { marginRight: "auto" } }, "Save"),
+        h(Button, { icon: ICONS.download, onClick: () => { const i = locked ? f : save(); if (i) printInvoice(i, biz); } }, "Save as PDF"), f.status === "draft" && h(Button, { onClick: () => { if (save({ status: "sent" })) { toast("Marked as sent.", "success"); onClose(); } } }, "Mark sent"), h(Button, { variant: "primary", onClick: mail }, "Email client")) },
       h("div", { className: "lx-split", style: { gridTemplateColumns: undefined } },
-        h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
+        h("fieldset", { disabled: locked, className: "inv-f" + (locked ? " locked" : "") },
+          locked && h("div", { className: "lx-note" }, f.status === "paid" ? "This invoice is paid, so it can't be changed." : "This was sent, so it's locked. Reopen it to make a change."),
           h("div", { className: "lx-form" },
             h(Field, { label: "Client" }, h(Select, { value: f.sourceId || "", onChange: pick, options: [{ value: "", label: "Someone else" }, ...state.incomeSources.filter(s => !s.archived).map(s => ({ value: s.id, label: s.name }))] })),
             h(Field, { label: "Billed to" }, h(Input, { value: f.clientName, onChange: v => set("clientName", v) })),
@@ -115,7 +123,7 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
   }
 
   function UploadModal({ pay, onClose }) {
-    const { state, actions } = useStore(), toast = useToast();
+    const { state, actions } = useStore(), toast = useToast(), fx = useFx();
     const [file, setFile] = useState(null), [over, setOver] = useState(false), [busy, setBusy] = useState(false);
     const [f, setF] = useState({ docType: pay ? pay.docKind : "invoice", number: "", amount: pay ? pay.amount : "", sourceId: pay ? pay.source.id : "", dueDate: pay ? pay.payDate : todayISO(), sent: true });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -126,7 +134,7 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
       try {
         const id = uid("doc"), meta = await Files.save(id, file), src = state.incomeSources.find(s => s.id === f.sourceId);
         actions.saveItem("invoices", { id, kind: "uploaded", docType: f.docType, status: f.sent ? "sent" : "draft", number: f.number, payKey: pay ? pay.key : null, sourceId: f.sourceId, clientName: src ? src.name : "", total: f.docType === "invoice" ? +f.amount || 0 : 0, issueDate: todayISO(), dueDate: f.dueDate, file: { name: meta.name, size: meta.size, type: meta.type, path: meta.path }, updatedAt: Date.now() });
-        if (pay && f.sent) actions.logPay(pay.key, { sent: true, sentDate: todayISO() });
+        if (pay) { const patch = f.sent && !isLocked(pay) ? sentPatch(state, pay, fx.rate, f.docType === "invoice" ? { total: +f.amount || 0 } : null) : {}; if (f.docType === "invoice" && f.dueDate && f.dueDate !== pay.payDate && !pay.received && !(state.trackFrom && f.dueDate < state.trackFrom)) patch.payDate = f.dueDate; if (Object.keys(patch).length) actions.logPay(pay.key, patch); }
         meta.path ? toast("File uploaded.", "success") : toast((meta.error || "You're not signed in.") + " The file is kept on this device for now.", "warn");
         onClose();
       } catch (e) { toast("Couldn't save the file: " + e.message, "error"); setBusy(false); }
@@ -157,12 +165,19 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
   const STATUS = { draft: ["muted", "Draft"], sent: ["accent", "Sent"], paid: ["up", "Paid"] };
   function InvoicesScreen() {
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
-    const [doc, setDoc] = useState(null), [tab, setTab] = useState("all"), [del, setDel] = useState(null);
+    const [doc, setDoc] = useState(null), [tab, setTab] = useState("all"), [del, setDel] = useState(null), [got, setGot] = useState(null);
     const waiting = useMemo(() => M.periodsFor(state, today, M.addDays(today, 45)).filter(p => p.sendDate && !p.sent && p.sendDate <= M.addDays(today, 14) && !(p.source.startDate && p.sendDate < p.source.startDate) && !state.invoices.some(i => i.payKey === p.key)).sort((a, b) => a.sendDate.localeCompare(b.sendDate)), [state, today]);
     const late = i => i.status === "sent" && i.docType === "invoice" && i.dueDate < today;
     const list = state.invoices.filter(i => tab === "all" || (tab === "late" ? late(i) : i.status === tab)).sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""));
     const fx = useFx(), unpaid = M.sum(state.invoices.filter(i => i.status === "sent" && i.docType === "invoice"), i => i.currency === "USD" ? i.total * fx.rate : i.total), usd = state.invoices.some(i => i.status === "sent" && i.docType === "invoice" && i.currency === "USD");
-    const next = i => { const s = i.status === "draft" ? "sent" : i.status === "sent" ? "paid" : "sent"; actions.saveItem("invoices", { id: i.id, status: s }); if (s === "sent" && i.payKey) actions.logPay(i.payKey, { sent: true, sentDate: today }); if (s === "paid") toast("Marked paid. Record the money in Earnings to add it to your balance."); };
+    const next = i => {
+      const s = i.status === "draft" ? "sent" : i.status === "sent" ? "paid" : "sent", p = i.payKey && payByKey(state, i.payKey);
+      // A payday's invoice is paid when the money is recorded, and the other way round.
+      if (p && s === "paid" && !p.received) return setGot(p);
+      if (p && i.status === "paid" && p.received) { actions.unreceivePay(p.key); return toast("Pay marked as not received."); }
+      actions.saveItem("invoices", { id: i.id, status: s });
+      if (p && s === "sent" && !isLocked(p)) actions.logPay(p.key, sentPatch(state, p, fx.rate, i));
+    };
     return h("div", { className: "lx" },
       h("section", { className: "lx-card lx-pad lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } }, h("div", null, h("div", { className: "lx-small lx-muted" }, "Waiting for payment"), h("div", { className: "lx-big" }, h(Roll, { value: unpaid })), usd && h("div", { className: "lx-small lx-muted" }, "Dollar invoices counted at \u20B1" + (fx.rate + 1e-6).toFixed(2))), h("div", { className: "lx-row lx-wrap" }, h(Button, { icon: ICONS.upload, onClick: () => setDoc({}) }, "Upload file"), h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setDoc({ create: true }) }, "Create invoice"))),
       waiting.length > 0 && h("section", { className: "lx-card" }, h("div", { className: "lx-pad", style: { borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "To send in the next two weeks")),
@@ -173,7 +188,7 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
             h("td", null, late(i) ? h(Chip, { tone: "down" }, "Overdue") : h(Chip, { tone: STATUS[i.status][0] }, STATUS[i.status][1])),
             h("td", { className: "r" }, h("div", { className: "lx-row", style: { gap: 6, justifyContent: "flex-end" } }, !(i.docType === "timesheet" && i.status !== "draft") && h(Button, { size: "sm", onClick: () => next(i) }, i.status === "draft" ? "Mark sent" : i.status === "sent" ? "Mark paid" : "Mark unpaid"), i.kind === "created" && h(IconBtn, { icon: ICONS.trash, title: "Delete invoice", onClick: () => setDel(i) }))))))))
           : h(Empty, { icon: ICONS.report, title: tab === "all" ? "No invoices yet" : "Nothing here", body: tab === "all" ? "Upload one you already have, or create one from a payday." : null, padding: 40 })),
-      doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }),
+      got && h(ReceiveModal, { pay: got, onClose: () => setGot(null) }), doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }),
       h(ConfirmDialog, { open: !!del, onClose: () => setDel(null), danger: true, title: "Delete invoice " + (del && del.number) + "?", body: "This can't be undone.", confirmLabel: "Delete invoice", onConfirm: () => { actions.deleteItem("invoices", del.id); toast("Invoice deleted.", "success"); } }));
   }
   Object.assign(window, { printPage, InvoicesScreen, DocumentModal, BusinessFields, invoiceHTML, invoiceTotals: totals });

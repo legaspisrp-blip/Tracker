@@ -25,7 +25,7 @@
   // --------------------------------------------------------------------------
   function ReceiveModal({ pay, onClose }) {
     const { state, actions } = useStore(), toast = useToast();
-    const [f, setF] = useState({ date: pay.payDate <= todayISO() ? pay.payDate : M.logDate(state, todayISO()), amount: pay.amount, withheld: "", accountId: M.defaultAccount(state) });
+    const [f, setF] = useState({ date: pay.payDate <= todayISO() || state.trackFrom > todayISO() ? pay.payDate : M.logDate(state, todayISO()), amount: pay.amount, withheld: "", accountId: M.defaultAccount(state) });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
     const diff = (+f.amount || 0) + (+f.withheld || 0) - pay.amount;
     const save = () => {
@@ -89,7 +89,7 @@
 
   // --------------------------------------------------------------------------
   function EarningsScreen({ setActive }) {
-    const { state, actions } = useStore(), toast = useToast(), today = todayISO();
+    const { state, actions } = useStore(), toast = useToast(), today = todayISO(), [send, setSend] = useState(null), [move, setMove] = useState(null);
     const sources = state.incomeSources.filter(s => !s.archived), home = M.logDate(state, today).slice(0, 7);
     useEffect(() => { setMonth(home); }, [home]);
     const [tip, setTip] = useState(null);
@@ -130,7 +130,7 @@
       const inv = state.invoices.find(i => i.payKey === p.key), late = date < today && !(t === "send" ? p.sent : p.received);
       const done = t === "send" ? p.sent : p.received;
       const click = () => {
-        if (t === "send") { actions.logPay(p.key, { sent: !p.sent, sentDate: p.sent ? null : today }); if (inv && inv.status === "draft" && !p.sent) actions.saveItem("invoices", { id: inv.id, status: "sent" }); }
+        if (t === "send") { if (p.sent) actions.logPay(p.key, REOPEN); else setSend(p); }
         else if (p.received) { actions.unreceivePay(p.key); toast("Pay marked as not received."); }
         else setReceive(p);
       };
@@ -140,13 +140,13 @@
         h("span", { className: "lx-dot", style: { background: p.source.color } }),
         h("div", { className: "lx-grow" },
           h("div", { className: "lx-name lx-cut", style: { fontWeight: 600 } }, t === "send" ? "Send " + p.source.name + " " + p.docKind : p.source.name + " payday"),
-          h("div", { className: "lx-small lx-muted lx-cut" }, fmtDate(p.covFrom) + " – " + fmtDate(p.covTo), t === "send" && " · paid " + fmtDate(p.payDate), late && h("span", { style: { color: "var(--down)", fontWeight: 600 } }, " · " + M.when(M.diffDays(date, today))))),
+          h("div", { className: "lx-small lx-muted lx-cut" }, fmtDate(p.covFrom) + " – " + fmtDate(p.covTo), t === "send" ? " · paid " + fmtDate(p.payDate) : p.log.sentDate && " · sent " + fmtDate(p.log.sentDate), late && h("span", { style: { color: "var(--down)", fontWeight: 600 } }, " · " + M.when(M.diffDays(date, today))))),
         t === "send"
           ? h("div", { className: "lx-row ev-acts", style: { gap: 6 } }, h(Button, { size: "sm", onClick: () => setActive("timesheets", { sourceId: p.source.id, key: p.key }) }, "Hours"),
               inv ? h(Button, { size: "sm", onClick: () => setDoc({ invoice: inv }) }, inv.number || "Open file")
                 : h(F, null, p.docKind === "invoice" && h(Button, { size: "sm", onClick: () => setDoc({ pay: p, create: true }) }, "Create"), h(Button, { size: "sm", icon: ICONS.upload, onClick: () => setDoc({ pay: p }) }, "Upload")), bin)
           : h("div", { className: "lx-num", style: { fontWeight: 600, color: p.received ? "var(--up)" : "var(--text)" } }, fmtMoney(p.received ? p.actual : p.amount, { dec: p.received && p.actual % 1 ? 2 : 0 })),
-        t === "pay" && bin);
+        t === "pay" && !p.received && h(IconBtn, { icon: ICONS.calendar, title: "Change the pay date", onClick: () => setMove(p) }), t === "pay" && bin);
     };
 
     return h("div", { className: "lx" }, h(StartDate, { banner: true }),
@@ -181,9 +181,10 @@
       h(ConfirmDialog, { open: !!del, onClose: () => setDel(null), danger: true, confirmLabel: "Delete", onConfirm: remove,
         title: !del ? "" : what === "source" ? "Delete " + who + "?" : what === "send" ? "Delete this " + del.p.docKind + " reminder?" : "Delete this payday?",
         body: !del ? "" : what === "source" ? "All its upcoming paydays and reminders disappear. Pay you already recorded stays in Transactions." : what === "send" ? "Only this one goes. " + who + "'s payday on " + fmtDate(del.p.payDate) + " stays." : "Only the " + who + " payday on " + fmtDate(del.p.payDate) + " goes, with its " + (del.p.docKind || "reminders") + ". Its other paydays stay." }),
+      send && h(SendModal, { pay: send, onClose: () => setSend(null) }), move && h(PayDateModal, { pay: move, onClose: () => setMove(null) }),
       receive && h(ReceiveModal, { pay: receive, onClose: () => setReceive(null) }),
       edit && h(SourceModal, { source: edit.id ? edit : null, onClose: () => setEdit(null) }),
       doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }));
   }
-  Object.assign(window, { EarningsScreen, Tick, DateBox, Stepper, monthLabel, accountOptions });
+  Object.assign(window, { EarningsScreen, ReceiveModal, Tick, DateBox, Stepper, monthLabel, accountOptions });
 })();

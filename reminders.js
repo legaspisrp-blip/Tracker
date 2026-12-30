@@ -50,18 +50,18 @@
   }
 
   function ReminderList({ list, go }) {
-    const { state, actions } = useStore(), toast = useToast();
+    const { state } = useStore(), [send, setSend] = useState(null);
     if (!list.length) return h("div", { className: "lx-pad lx-small lx-muted" }, "Nothing due soon. You're clear.");
-    return list.map(r => h("div", { key: r.id, className: "lx-line" },
+    return h(React.Fragment, null, list.map(r => h("div", { key: r.id, className: "lx-line" },
       h("span", { className: "lx-dot", style: { background: COLOR(r) } }),
       h("button", { type: "button", className: "lx-linkbtn lx-grow", onClick: () => go(r) }, h("div", { style: { fontWeight: 600, fontSize: 13 } }, r.title), h("div", { className: "lx-small lx-muted" }, h("span", { style: { color: COLOR(r), fontWeight: 600 } }, r.when), " · " + r.detail)),
-      r.kind === "send" && h(Button, { size: "sm", onClick: () => { actions.logPay(r.key, { sent: true, sentDate: todayISO() }); toast("Marked sent.", "success"); } }, "Sent")));
+      r.kind === "send" && h(Button, { size: "sm", onClick: () => { const p = payByKey(state, r.key); if (p) setSend(p); } }, "Sent"))), send && ReactDOM.createPortal(h("div", { className: "lx over-all" }, h(SendModal, { pay: send, onClose: () => setSend(null) })), document.body));
   }
   function ReminderBell({ setActive }) {
     const list = useReminders(), [open, setOpen] = useState(false), box = useRef(null);
     useEffect(() => {
       if (!open) return;
-      const out = e => { if (!box.current.contains(e.target)) setOpen(false); }, key = e => e.key === "Escape" && setOpen(false);
+      const out = e => { if (!box.current.contains(e.target) && !e.target.closest(".over-all")) setOpen(false); }, key = e => e.key === "Escape" && setOpen(false);
       document.addEventListener("pointerdown", out); document.addEventListener("keydown", key);
       return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", key); };
     }, [open]);

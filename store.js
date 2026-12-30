@@ -182,7 +182,13 @@ function reducer(state, action) {
       return { ...state, plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, status: "pending", completedAt: null, actualAmount: null } : e) };
     }
     // ---- PAYDAYS (a pay row comes from Money.periodsFor) ----
-    case "LOG_PAY": return { ...state, payLog: { ...state.payLog, [action.key]: { ...(state.payLog || {})[action.key], ...action.patch } } };
+    // Linked invoices follow: sent or not, and due on the pay date.
+    case "LOG_PAY": {
+      const x = action.patch, next = { ...state, payLog: { ...state.payLog, [action.key]: { ...(state.payLog || {})[action.key], ...x } } };
+      if (!next.invoices.some(i => i.payKey === action.key)) return next;
+      const at = "payDate" in x ? (payByKey(next, action.key) || {}).payDate : null;
+      return { ...next, invoices: next.invoices.map(i => i.payKey !== action.key || i.status === "paid" ? i : { ...i, ...(x.sent === true ? { status: "sent" } : x.sent === false ? { status: "draft" } : {}), ...(at && i.docType === "invoice" ? { dueDate: at } : {}) }) };
+    }
     case "RECEIVE_PAY": {
       const p = action.pay;
       if (p.received) return state;
