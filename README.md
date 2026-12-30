@@ -123,6 +123,9 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Opening cash and corrections
 `cash-records.js` holds `state.opening`; each month's opening and closing cash follow from it and the records, and any difference from the real balances is its own line. A bill rule can name a goal (`goalId`, `goalPlace`, `thenGoalId`): paying it is still spending, and a linked savings entry (`txId`) records the money kept. A correction file (`ledgerFix`), opened with Load plan file, puts named records right after a preview.
 
+### Paying part of a bill
+A bill can have several payments (transactions with the same `plannedExpenseId`). `part: true` on it keeps it open until they add up; `billsFor` gives `got` and `left`. `settleBill` in store.js works out the status after any payment is added, edited or removed.
+
 ### What's still owed
 `Money.openBills` and `Money.openPays` list unpaid bills and unlogged pay, late ones included, up to two months back and never before the start date. Overview, Cash Checker, Forecast, Money Coach, Health and Payments all use them, so their totals agree.
 

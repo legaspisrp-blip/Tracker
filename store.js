@@ -73,7 +73,7 @@ function reducer(state, action) {
       if (prev.chargedCreditId) credits = chargeCreditAccount(credits, prev, "reverse");
       if (next.creditId) credits = recordCreditTxOnCredits(credits, next, "apply");
       if (next.chargedCreditId) credits = chargeCreditAccount(credits, next, "apply");
-      return { ...relinkTx(state, next), transactions: state.transactions.map(t => t.id === action.id ? next : t), cashAccounts: accs, debts, creditAccounts: credits };
+      return settleBill({ ...relinkTx(state, next), transactions: state.transactions.map(t => t.id === action.id ? next : t), cashAccounts: accs, debts, creditAccounts: credits }, next.plannedExpenseId);
     }
     case "DELETE_TRANSACTION": {
       const prev = state.transactions.find(t => t.id === action.id);
@@ -84,7 +84,7 @@ function reducer(state, action) {
       const debts = prev.debtId ? recordDebtTxOnDebts(state.debts, prev, "reverse") : state.debts;
       let credits = prev.creditId ? recordCreditTxOnCredits(state.creditAccounts, prev, "reverse") : state.creditAccounts;
       if (prev.chargedCreditId) credits = chargeCreditAccount(credits, prev, "reverse");
-      return { ...unlinkTx(state, prev), transactions: state.transactions.filter(t => t.id !== action.id), cashAccounts: accs, debts, creditAccounts: credits };
+      return settleBill({ ...unlinkTx(state, prev), transactions: state.transactions.filter(t => t.id !== action.id), cashAccounts: accs, debts, creditAccounts: credits }, prev.plannedExpenseId, true);
     }
     case "ADD_DEBT": return { ...state, debts: [...state.debts, { id: uid("debt"), paidMonths: 0, status: "active", ...action.payload }] };
     case "UPDATE_DEBT": return { ...state, debts: state.debts.map(d => d.id === action.id ? { ...d, ...action.patch } : d) };
@@ -140,45 +140,34 @@ function reducer(state, action) {
     case "UPDATE_PLANNED_EXPENSE": return { ...state, plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, ...action.patch, custom: e.custom || (action.patch.amount != null && action.patch.amount !== e.amount) } : e) };
     case "DELETE_PLANNED_EXPENSE": return { ...state, plannedExpenses: state.plannedExpenses.filter(e => e.id !== action.id) };
     // Complete a planned expense: mark as done + create actual transaction
-    case "COMPLETE_PLANNED_EXPENSE": {
-      const pe = state.plannedExpenses.find(e => e.id === action.id);
-      if (!pe) return state;
-      const tx = { id: uid("tx"), createdAt: Date.now(), logger: "system",
-        date: action.date || dateISO(new Date()), particular: pe.particular,
-        amount: action.amount || pe.amount, kind: "expense",
-        categoryId: pe.categoryId, accountId: action.accountId || pe.accountId || null,
-        debtId: pe.debtId || null, creditId: pe.creditId || null,
-        note: "Completed from planned expense.", plannedExpenseId: pe.id };
-      const kept = setAsideEntry(state, tx, action.goal === undefined ? setAsideFor(state, billOf(pe)) : action.goal);
-      if (kept) state = reducer(state, { type: "SAVE_SAVING", entry: kept });
-      const accs = applyTxToAccounts(state.cashAccounts, tx, "apply");
-      let debts = state.debts;
-      if (pe.debtId) debts = recordDebtTxOnDebts(state.debts, tx, "apply");
-      return { ...state,
-        plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, status: "completed", completedAt: Date.now(), actualAmount: tx.amount } : e),
-        transactions: [...state.transactions, tx], cashAccounts: accs, debts,
-        creditAccounts: tx.creditId ? recordCreditTxOnCredits(state.creditAccounts, tx, "apply") : state.creditAccounts };
-    }
     // ---- BILLS BOARD (a bill row comes from Money.billsFor) ----
-    case "SET_BILL": return { ...state, plannedExpenses: upsertBill(state, action.bill, action.patch) };
+    case "SET_BILL": {
+      const next = { ...state, plannedExpenses: upsertBill(state, action.bill, action.patch) }, pe = next.plannedExpenses.find(e => e.id === action.bill.id);
+      return pe.part != null && pe.status !== "skipped" ? settleBill(next, pe.id) : next;
+    }
     case "PAY_BILL": {
       const b = action.bill;
       if (b.paid) return state;
-      const tx = { id: "tx_pay_" + b.id, createdAt: Date.now(), logger: "system", date: action.date, particular: b.name,
+      // action.rest: this is only part of it, and the rest is still owed. One id for
+      // a full payment, so two devices can't pay it twice; each part has its own.
+      const had = state.transactions.some(t => t.plannedExpenseId === b.id), was = state.plannedExpenses.find(e => e.id === b.id) || {}, split = action.rest || had;
+      const tx = { id: split ? uid("tx_pay_" + b.id) : "tx_pay_" + b.id, createdAt: Date.now(), logger: "system", date: action.date, particular: b.name,
         amount: action.amount, kind: "expense", categoryId: b.categoryId || null, accountId: action.accountId || null,
         debtId: b.debtId || null, creditId: b.creditId || null, plannedExpenseId: b.id, note: "" };
       const kept = setAsideEntry(state, tx, action.goal === undefined ? setAsideFor(state, b) : action.goal);
       if (kept) state = reducer(state, { type: "SAVE_SAVING", entry: kept });
-      return { ...state,
-        plannedExpenses: upsertBill(state, b, { status: "completed", completedAt: Date.now(), actualAmount: action.amount }),
+      // "That was all of it" on a later payment closes the bill below its amount.
+      const all = had && !action.rest && action.amount < (b.left != null ? b.left : b.amount) - 0.005;
+      return settleBill({ ...state,
+        plannedExpenses: upsertBill(state, b, split ? { part: !all, amount: b.amount, custom: true, partWas: was.part != null ? !!was.partWas : !!was.custom } : {}),
         transactions: [...state.transactions.filter(t => t.id !== tx.id), tx],
         cashAccounts: applyTxToAccounts(state.cashAccounts, tx, "apply"),
         debts: tx.debtId ? recordDebtTxOnDebts(state.debts, tx, "apply") : state.debts,
-        creditAccounts: tx.creditId ? recordCreditTxOnCredits(state.creditAccounts, tx, "apply") : state.creditAccounts };
+        creditAccounts: tx.creditId ? recordCreditTxOnCredits(state.creditAccounts, tx, "apply") : state.creditAccounts }, b.id);
     }
     case "UNPAY_BILL": {
-      const tx = state.transactions.find(t => t.plannedExpenseId === action.id);
-      if (tx) return reducer(state, { type: "DELETE_TRANSACTION", id: tx.id });
+      const l = state.transactions.filter(t => t.plannedExpenseId === action.id);
+      if (l.length) return l.reduce((s, t) => reducer(s, { type: "DELETE_TRANSACTION", id: t.id }), state);
       return { ...state, plannedExpenses: state.plannedExpenses.map(e => e.id === action.id ? { ...e, status: "pending", completedAt: null, actualAmount: null } : e) };
     }
     // ---- PAYDAYS (a pay row comes from Money.periodsFor) ----
@@ -287,10 +276,22 @@ function upsertBill(state, b, patch) {
     ...(b.type === "rec" ? { recurringId: b.refId } : b.type === "debt" ? { debtId: b.refId } : b.type === "cred" ? { creditId: b.refId } : {}),
     ...patch }];
 }
+// A bill's status, from the payments linked to it. Without `part`, any payment
+// settles it, whatever the amount. With it, the bill stays open until they add
+// up. The first part fixes the amount, since a loan or card changes once paid.
+function settleBill(state, id, removed) {
+  if (!id) return state;
+  const l = state.transactions.filter(t => t.plannedExpenseId === id), got = round2(l.reduce((s, t) => s + t.amount, 0));
+  return { ...state, plannedExpenses: state.plannedExpenses.map(e => {
+    if (e.id !== id) return e;
+    if (!l.length) return { ...e, status: "pending", completedAt: null, actualAmount: null, ...(e.part != null ? { part: null, partWas: null, custom: !!e.partWas } : {}) };
+    if (removed && !e.part) e = { ...e, part: true, partWas: e.part != null ? e.partWas : !!e.custom, custom: true };
+    return e.part && got < e.amount - 0.005 ? { ...e, status: "pending", completedAt: null, actualAmount: null } : { ...e, status: "completed", completedAt: e.completedAt || Date.now(), actualAmount: got };
+  }) };
+}
 // Removing a payment's transaction puts its bill or payday back to pending.
 function unlinkTx(state, tx) {
   let out = state;
-  if (tx.plannedExpenseId) out = { ...out, plannedExpenses: out.plannedExpenses.map(e => e.id === tx.plannedExpenseId ? { ...e, status: "pending", completedAt: null, actualAmount: null } : e) };
   if (tx.transferId) out = { ...out, transfers: (out.transfers || []).map(t => t.id === tx.transferId ? { ...t, fee: 0 } : t) };
   if (tx.expectedIncomeId) out = { ...out, expectedIncome: out.expectedIncome.map(e => e.id === tx.expectedIncomeId ? { ...e, status: "pending", receivedAt: null, actualAmount: null } : e) };
   if (tx.payKey && (out.payLog || {})[tx.payKey]) {
@@ -302,7 +303,6 @@ function unlinkTx(state, tx) {
 function relinkTx(state, tx) {
   let out = state;
   if (tx.transferId) out = { ...out, transfers: (out.transfers || []).map(t => t.id === tx.transferId ? { ...t, fee: tx.amount } : t) };
-  if (tx.plannedExpenseId) out = { ...out, plannedExpenses: out.plannedExpenses.map(e => e.id === tx.plannedExpenseId ? { ...e, actualAmount: tx.amount } : e) };
   if (tx.payKey && (out.payLog || {})[tx.payKey]) out = { ...out, payLog: { ...out.payLog, [tx.payKey]: { ...out.payLog[tx.payKey], actual: tx.amount, receivedDate: tx.date } } };
   return out;
 }
@@ -537,7 +537,6 @@ function StoreProvider({ children }) {
     addPlannedExpense: p => dispatch({ type: "ADD_PLANNED_EXPENSE", payload: p }),
     updatePlannedExpense: (id, patch) => dispatch({ type: "UPDATE_PLANNED_EXPENSE", id, patch }),
     deletePlannedExpense: id => dispatch({ type: "DELETE_PLANNED_EXPENSE", id }),
-    completePlannedExpense: (id, date, amount, accountId, goal) => dispatch({ type: "COMPLETE_PLANNED_EXPENSE", id, date, amount, accountId, goal }),
     realizeIncome: (id, date, amount, accountId) => dispatch({ type: "REALIZE_INCOME", id, date, amount, accountId }),
     setBill: (bill, patch) => dispatch({ type: "SET_BILL", bill, patch }),
     payBill: (bill, o) => dispatch({ type: "PAY_BILL", bill, ...o }),

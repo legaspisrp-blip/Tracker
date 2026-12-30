@@ -35,24 +35,27 @@
       }
       toast("Bill saved.", "success"); onClose();
     };
+    const part = !!bill && bill.got > 0;
     const payBill = () => {
       // Ask for the goal here too, unless one is already picked in this window.
-      if (asksGoal(state, bill) && !(f.goal && f.goal.goalId)) { onKeep({ ...bill, fundedBy: f.fundedBy }, { amount: +f.amount, date: f.payDate, accountId: f.accountId }); return onClose(); }
+      // The same for part of it: that window asks about the rest.
+      if (part || +f.amount < bill.amount || asksGoal(state, bill) && !(f.goal && f.goal.goalId)) { onKeep({ ...bill, fundedBy: f.fundedBy }, { amount: part ? bill.left : +f.amount, date: f.payDate, accountId: f.accountId }); return onClose(); }
       if (f.every && bill.type === "rec") actions.updateRecurring(bill.refId, goalRule());
       actions.payBill({ ...bill, fundedBy: f.fundedBy }, { date: f.payDate, amount: +f.amount, accountId: f.accountId || null, goal: f.goal && f.goal.goalId ? f.goal : null });
       if (f.accountId) actions.setSetting("lastAccount", f.accountId);
       toast(bill.name + " paid.", "success"); onClose();
     };
-    const tx = bill && state.transactions.find(t => t.plannedExpenseId === bill.id);
-    if (bill && bill.paid) return h(Modal, { open: true, onClose, title: bill.name, width: 520, footer: h(F, null, h(Button, { danger: true, style: { marginRight: "auto" }, onClick: () => { actions.unpayBill(bill.id); toast("Payment removed."); onClose(); } }, "Undo payment"), rc.d ? h(Button, { variant: "primary", disabled: rc.busy || saving, onClick: withReceipt(() => { toast("Receipt saved.", "success"); rc.clear(); setSaving(false); }) }, saving ? "Saving…" : "Save receipt") : h(Button, { variant: "primary", onClick: onClose }, "Close")) },
-      h("div", { style: { display: "flex", flexDirection: "column", gap: 18 } }, tx && h(PaidAmount, { tx, planned: bill.amount }), h("div", { style: { fontSize: 13.5, lineHeight: 1.6 } }, "Undoing puts the money back in its account and the bill back to unpaid."), tx && h(PaidGoal, { tx }),
+    const txs = bill ? state.transactions.filter(t => t.plannedExpenseId === bill.id) : [], tx = txs.length === 1 ? txs[0] : null, many = txs.length > 1 && h(BillPayments, { bill, list: txs });
+    if (bill && bill.paid) return h(Modal, { open: true, onClose, title: bill.name, width: 520, footer: h(F, null, h(Button, { danger: true, style: { marginRight: "auto" }, onClick: () => { actions.unpayBill(bill.id); toast("Payment removed."); onClose(); } }, many ? "Undo all payments" : "Undo payment"), rc.d ? h(Button, { variant: "primary", disabled: rc.busy || saving, onClick: withReceipt(() => { toast("Receipt saved.", "success"); rc.clear(); setSaving(false); }) }, saving ? "Saving…" : "Save receipt") : h(Button, { variant: "primary", onClick: onClose }, "Close")) },
+      h("div", { style: { display: "flex", flexDirection: "column", gap: 18 } }, many, tx && h(PaidAmount, { tx, planned: bill.amount }), h("div", { style: { fontSize: 13.5, lineHeight: 1.6 } }, "Undoing puts the money back in its account and the bill back to unpaid."), tx && h(PaidGoal, { tx }),
         h(ReceiptBox, { bill, rc, tx, paid: bill.actual, useLabel: "Change the payment to match", onUse: tx && (amount => { actions.updateTransaction(tx.id, { amount }); toast("Payment changed to " + fmtMoney(amount, { dec: 2 }) + ".", "success"); }) })));
     return h(Modal, { open: true, onClose, title: isNew ? "Add bill" : bill.name, width: 560,
-      footer: h(F, null, !isNew && h(Button, { onClick: () => { actions.setBill(bill, { status: bill.skipped ? "pending" : "skipped" }); onClose(); }, style: { marginRight: "auto" } }, bill.skipped ? "Bring back" : "Skip this month"),
-        h(Button, { onClick: save, disabled: rc.busy || saving }, isNew ? "Add bill" : "Save changes"), !isNew && !bill.skipped && h(Button, { variant: "primary", onClick: pay, disabled: rc.busy || saving }, saving ? "Saving…" : "Pay " + fmtMoney(+f.amount || 0))) },
+      footer: h(F, null, part ? h(Button, { style: { marginRight: "auto" }, onClick: () => { actions.setBill(bill, { part: false }); toast(bill.name + " is done. Nothing more is owed.", "success"); onClose(); } }, "I don't owe the rest") : !isNew && h(Button, { onClick: () => { actions.setBill(bill, { status: bill.skipped ? "pending" : "skipped" }); onClose(); }, style: { marginRight: "auto" } }, bill.skipped ? "Bring back" : "Skip this month"),
+        h(Button, { onClick: save, disabled: rc.busy || saving }, isNew ? "Add bill" : "Save changes"), !isNew && !bill.skipped && h(Button, { variant: "primary", onClick: pay, disabled: rc.busy || saving }, saving ? "Saving…" : "Pay " + fmtMoney(part ? bill.left : +f.amount || 0))) },
       h("div", { className: "lx-form" },
+        part && h("div", { className: "wide" }, h(BillPayments, { bill, list: txs })),
         isNew && h("div", { className: "wide" }, h(Field, { label: "Bill" }, h(Input, { value: f.name, onChange: v => set("name", v), autoFocus: true }))),
-        h(Field, { label: "Amount (₱)" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: v => set("amount", v) })),
+        h(Field, { label: part ? "Full amount (₱)" : "Amount (₱)" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: v => set("amount", v) })),
         h(Field, { label: "Due" }, h(Input, { type: "date", value: f.dueDate, onChange: v => set("dueDate", v) })),
         h(Field, { label: "Paycheck that covers it" }, h(Select, { value: f.fundedBy, onChange: v => set("fundedBy", v), options: sources })),
         isNew ? h(Field, { label: "Category" }, h(Select, { value: f.categoryId, onChange: v => set("categoryId", v), options: state.categories.filter(c => c.kind === "expense").map(c => ({ value: c.id, label: c.name })) }))
@@ -84,7 +87,7 @@
     const [open, setOpen] = useState(null), [fileOver, setFileOver] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
     const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
     const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
-    const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : 0);
+    const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : b.got);
     const paidBills = live.filter(b => b.paid), opened = open && open !== "new" ? bills.find(b => b.id === open.id) : null;
     const loans = state.debts.filter(d => d.status === "active");
 
@@ -116,12 +119,12 @@
           onDragOver: ev => { if (!drag && !b.skipped && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); setFileOver(b.id); } }, onDragLeave: ev => { if (!ev.currentTarget.contains(ev.relatedTarget)) setFileOver(null); }, onDrop: ev => { if (fileOver !== b.id) return; ev.preventDefault(); ev.stopPropagation(); setFileOver(null); setOpen({ id: b.id, file: ev.dataTransfer.files[0] }); },
           draggable: !b.paid, onDragStart: ev => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", b.id); setDrag(b); }, onDragEnd: () => { setDrag(null); setOver(null); } },
           b.skipped ? h("span", { style: { width: 24 } }) : h(Tick, { on: b.paid, onClick: e => toggle(b, e.currentTarget), label: b.paid ? "Undo payment of " + b.name : "Mark " + b.name + " paid" }),
-          h("button", { type: "button", className: "lx-linkbtn lx-grow lx-cut lx-name", onClick: () => setOpen({ id: b.id }) }, b.name, b.accountLabel && h("span", { className: "lx-muted lx-small" }, "  " + b.accountLabel)),
+          h("button", { type: "button", className: "lx-linkbtn lx-grow lx-cut lx-name", onClick: () => setOpen({ id: b.id }) }, b.name, b.accountLabel && h("span", { className: "lx-muted lx-small" }, "  " + b.accountLabel), b.got > 0 && !b.skipped && h("span", { className: "lx-small lx-muted lx-num", style: { display: "block" } }, fmtMoney(b.got) + " of " + fmtMoney(b.amount) + " paid")),
           !b.paid && !b.skipped && asksGoal(state, b) && h(Chip, null, "goal"),
           !b.paid && !b.skipped && b.dueDate < today && h(Chip, { tone: "down" }, "late"),
           b.paid && (n => h("button", { type: "button", className: "lx-linkbtn rcpt-i" + (n ? " on" : ""), title: n ? "Receipt saved" : "Add receipt", "aria-label": (n ? "See receipt for " : "Add receipt for ") + b.name, onClick: () => setOpen({ id: b.id }) }, h(Glyph, { d: "M3.5 2V14L5 13L6.5 14L8 13L9.5 14L11 13L12.5 14V2Z M6 5.5H10 M6 8.5H10", size: 16 })))(receiptsFor(state, b.id).length),
           b.paid && M.r2(b.actual) !== M.r2(b.amount) && h("span", { className: "lx-small lx-muted lx-num" }, "planned " + fmtMoney(b.amount)),
-          h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.amount)))));
+          h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.left)))));
     };
 
     return h("div", { className: "lx" },

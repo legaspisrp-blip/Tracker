@@ -127,19 +127,23 @@
   function billsFor(state, month, today) {
     const planned = (state.plannedExpenses || []).filter(p => p.dueDate && p.dueDate.slice(0, 7) === month);
     const p = month.split("-").map(Number), rows = [], used = new Set();
+    // A bill paid in parts (pe.part) owes its amount less what its payments add up to.
+    const partOf = pe => { const got = pe && pe.part && pe.status !== "completed" ? r2(sum((state.transactions || []).filter(t => t.plannedExpenseId === pe.id), t => t.amount)) : 0; return { got, full: got > 0 && got >= pe.amount - 0.005 }; };
+    const owing = b => Object.assign(b, { left: b.paid ? 0 : r2(Math.max(0, b.amount - b.got)) });
     const add = (type, ref, field, name, amount, day, extra) => {
       const pe = planned.find(x => x[field] === ref.id);
       if (pe) used.add(pe.id);
-      const paid = !!pe && pe.status === "completed";
+      const { got, full } = partOf(pe), paid = !!pe && (pe.status === "completed" || full);
       if (!paid && !(pe && pe.custom) && !(amount > 0)) return;
-      rows.push(Object.assign({
+      rows.push(owing(Object.assign({
+        got: paid ? 0 : got,
         id: pe ? pe.id : billId(type, ref.id, month), type, refId: ref.id, name,
         amount: paid ? (pe.amount || amount) : pe && pe.custom ? pe.amount : amount,
-        actual: paid ? (pe.actualAmount != null ? pe.actualAmount : pe.amount) : null,
+        actual: full ? got : paid ? (pe.actualAmount != null ? pe.actualAmount : pe.amount) : null,
         dueDate: pe ? pe.dueDate : ymd(p[0], p[1] - 1, day || 1),
         fundedBy: (pe && pe.fundedBy != null ? pe.fundedBy : ref.fundedBy) || null,
         paid, skipped: !!pe && pe.status === "skipped", accountLabel: ref.accountLabel || ""
-      }, extra));
+      }, extra)));
     };
     for (const r of state.recurring || []) {
       if (r.frequency !== "monthly" || r.kind === "income" || !activeInMonth(r, month)) continue;
@@ -153,7 +157,7 @@
       for (let k = base; k < month; k = shiftMonth(k, 1)) {
         const pe = (state.plannedExpenses || []).find(x => x.debtId === d.id && x.dueDate && x.dueDate.slice(0, 7) === k);
         if (pe && (pe.status === "completed" || pe.status === "skipped")) continue;
-        rem = Math.max(0, r2(rem - Math.min(rem, pe && pe.custom ? pe.amount : debtStep(d))));
+        rem = Math.max(0, r2(rem - Math.min(rem, pe && pe.custom ? r2(pe.amount - partOf(pe).got) : debtStep(d))));
       }
       if (month > base) due = Math.min(debtStep(d), rem);
       add("debt", d, "debtId", d.name, r2(due), d.dueDay, { categoryId: "cat-debt", debtId: d.id });
@@ -164,12 +168,13 @@
     }
     for (const pe of planned) {
       if (used.has(pe.id) || pe.recurringId || pe.debtId || pe.creditId) continue;
-      rows.push({
-        id: pe.id, type: "once", refId: null, name: pe.particular, amount: pe.amount || 0, dueDate: pe.dueDate,
-        actual: pe.status === "completed" ? (pe.actualAmount != null ? pe.actualAmount : pe.amount) : null,
-        fundedBy: pe.fundedBy || null, paid: pe.status === "completed", skipped: pe.status === "skipped",
+      const { got, full } = partOf(pe), paid = pe.status === "completed" || full;
+      rows.push(owing({
+        got: paid ? 0 : got, id: pe.id, type: "once", refId: null, name: pe.particular, amount: pe.amount || 0, dueDate: pe.dueDate,
+        actual: full ? got : paid ? (pe.actualAmount != null ? pe.actualAmount : pe.amount) : null,
+        fundedBy: pe.fundedBy || null, paid, skipped: pe.status === "skipped",
         categoryId: pe.categoryId, accountId: pe.accountId, accountLabel: ""
-      });
+      }));
     }
     return rows.filter(b => b.paid || !state.trackFrom || b.dueDate >= state.trackFrom).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
@@ -204,7 +209,7 @@
       return {
         half, from: early ? T : first ? addDays(T, 1) : w[0], to: early ? T : w[1], envelopes, bills: mine,
         expected: sum(envelopes, e => e.expected), assigned: sum(envelopes, e => e.assigned),
-        paid: sum(mine, b => b.paid ? b.actual : 0)
+        paid: sum(mine, b => b.paid ? b.actual : b.got)
       };
     });
   }
@@ -213,7 +218,7 @@
     const assigned = r2(sum(bills, b => b.skipped ? 0 : b.paid ? b.actual : b.amount));
     return {
       id, source, pays, bills, expected, assigned, free: r2(expected - assigned),
-      received: r2(sum(pays, p => p.received ? p.actual : 0)), paid: r2(sum(bills, b => b.paid ? b.actual : 0))
+      received: r2(sum(pays, p => p.received ? p.actual : 0)), paid: r2(sum(bills, b => b.paid ? b.actual : b.got))
     };
   }
 
@@ -304,7 +309,7 @@
     const out = [], left = {}, from = openFrom(state, today); for (const d of state.debts || []) left[d.id] = debtRemaining(d);
     for (let m = from.slice(0, 7); m <= end.slice(0, 7); m = shiftMonth(m, 1))
       for (const b of billsFor(state, m, today)) {
-        let amount = b.amount; if (b.paid || b.skipped || b.dueDate > end) continue;
+        let amount = b.left; if (b.paid || b.skipped || b.dueDate > end) continue;
         if (b.type === "debt" && b.debtId in left) { amount = r2(Math.min(amount, left[b.debtId])); left[b.debtId] = r2(left[b.debtId] - amount); }
         if (amount > 0) out.push({ ...b, amount, late: b.dueDate < today, on: b.dueDate < today ? today : b.dueDate });
       }
@@ -331,7 +336,7 @@
         (byDate[b.dueDate] = byDate[b.dueDate] || []).push(b);
       }
     for (const d of Object.keys(byDate)) {
-      const l = byDate[d], total = sum(l, b => b.amount);
+      const l = byDate[d], total = sum(l, b => b.left);
       push({
         id: "bill:" + d, kind: "bill", date: d, amount: total, screen: "payments", month: d.slice(0, 7),
         title: l.length === 1 ? l[0].name + " due" : l.length + " bills due " + shortDate(d),
@@ -370,7 +375,7 @@
     for (let m = today.slice(0, 7); m <= to.slice(0, 7); m = shiftMonth(m, 1)) {
       const by = {};
       for (const b of billsFor(state, m, today)) if (!b.paid && !b.skipped && b.dueDate >= today && b.dueDate <= to) (by[b.dueDate] = by[b.dueDate] || []).push(b);
-      for (const d of Object.keys(by)) ev.push([d, "bills-" + d, "Bills due: " + peso(sum(by[d], b => b.amount)), by[d].map(b => b.name + " " + peso(b.amount)).join("\n")]);
+      for (const d of Object.keys(by)) ev.push([d, "bills-" + d, "Bills due: " + peso(sum(by[d], b => b.left)), by[d].map(b => b.name + " " + peso(b.left)).join("\n")]);
     }
     if ((state.incomeSources || []).length) for (const yr of [Number(today.slice(0, 4)) - 1, Number(today.slice(0, 4)), Number(today.slice(0, 4)) + 1]) for (const q of taxYear(state, yr, today).quarters) {
       if (!q.gross) continue;

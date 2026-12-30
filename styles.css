@@ -233,3 +233,8 @@
   .tx-t th, .tx-t td { padding-left: 7px !important; padding-right: 7px !important; }
   .p-hd > div { flex-wrap: wrap; }
 }
+
+/* Paying part of a bill */
+.pp-ask { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.pp-ask legend { padding: 0 0 8px; font-weight: 600; }
+.pp-ask label { cursor: pointer; }

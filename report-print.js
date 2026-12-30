@@ -35,15 +35,21 @@
     const bills = new Map();
     for (let k = -3; k <= 3; k++) for (const b of M.billsFor(state, M.shiftMonth(month, k), today)) {
       if (b.skipped) continue;
-      const t = b.paid && tx.find(x => x.plannedExpenseId === b.id);
-      bills.set(b.id, { id: b.id, name: b.name, date: (t && t.date) || b.dueDate, planned: b.amount, actual: b.paid ? (t ? t.amount : b.actual) : null });
+      const l = b.paid || b.got ? tx.filter(x => x.plannedExpenseId === b.id) : [], months = new Set(l.map(t => t.date.slice(0, 7))), due = b.dueDate.slice(0, 7);
+      // All paid in one month: one line, there. Otherwise the plan stays in the month
+      // it was due, and payments made in other months are listed where they happened.
+      if (b.left > 0 ? months.size && !(months.size === 1 && months.has(due)) : months.size > 1) {
+        const here = l.filter(t => t.date.slice(0, 7) === due);
+        bills.set(b.id, { id: b.id, name: b.name, date: b.dueDate, planned: b.amount, actual: here.length ? M.r2(M.sum(here, t => t.amount)) : null, left: b.left });
+        for (const t of l) if (!here.includes(t)) bills.set(t.id, { id: t.id, name: b.name + ", for " + new Date(b.dueDate + "T00:00").toLocaleDateString("en-PH", { month: "long" }), date: t.date, planned: 0, actual: t.amount, unplanned: true });
+      } else bills.set(b.id, { id: b.id, name: b.name, date: l.length ? l.map(t => t.date).sort().pop() : b.dueDate, planned: b.amount, actual: l.length ? M.r2(M.sum(l, t => t.amount)) : b.paid ? b.actual : null, left: b.left });
     }
     const sort = l => l.filter(x => inMonth(x.date)).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
     const extra = (kind, linked) => tx.filter(t => t.kind === kind && inMonth(t.date || "") && !linked(t)).map(t => ({ id: t.id, name: t.particular, date: t.date, planned: 0, actual: t.amount, unplanned: true }));
     const planIds = new Set(income.map(x => x.id)), billIds = new Set(bills.keys());
     const i = sort([...income, ...extra("income", t => planIds.has(t.payKey) || planIds.has(t.expectedIncomeId))]), e = sort([...bills.values(), ...extra("expense", t => billIds.has(t.plannedExpenseId))]);
     const tot = l => ({ planned: M.r2(M.sum(l, x => x.planned)), actual: M.r2(M.sum(l, x => x.actual || 0)) });
-    return { income: i, bills: e, in: tot(i), out: tot(e), unpaid: e.filter(x => x.actual == null) };
+    return { income: i, bills: e, in: tot(i), out: tot(e), unpaid: e.filter(x => x.left > 0) };
   }
 
   const css = `@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;background:#fff;color:#14224a;font:11.5px/1.5 "Familjen Grotesk",Arial,sans-serif;font-variant-numeric:tabular-nums}

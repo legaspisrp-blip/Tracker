@@ -61,59 +61,6 @@ function RealizeIncomeModal({ item, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// Complete Expense Modal — mark planned expense as paid
-// ---------------------------------------------------------------------------
-function CompleteExpenseModal({ item, onClose }) {
-  const { state, actions } = useStore();
-  const toast = useToast();
-  const [date, setDate] = useState(Money.logDate(state, todayISO()));
-  const [amount, setAmount] = useState(String(item.amount));
-  const [accountId, setAccountId] = useState(state.cashAccounts[0]?.id || "");
-
-  const onSave = () => {
-    if (!+amount || +amount <= 0) { toast("Enter a valid amount.", "error"); return; }
-    actions.completePlannedExpense(item.id, date, Number(amount), accountId || null);
-    toast("Expense marked as paid and recorded.", "success");
-    onClose();
-  };
-
-  return React.createElement(Modal, {
-    open: true, onClose, title: "Mark as paid", width: 480,
-    footer: React.createElement(React.Fragment, null,
-      React.createElement(Button, { variant: "ghost", onClick: onClose }, "Cancel"),
-      React.createElement(Button, { variant: "primary", onClick: onSave }, "Confirm & record")
-    )
-  },
-    React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
-      React.createElement("div", { style: { padding: "10px 14px", background: "var(--panel-alt)", borderRadius: "var(--radius)", fontSize: 13, color: "var(--muted)" } },
-        "Recording actual payment for: ", React.createElement("strong", { style: { color: "var(--text)" } }, item.particular)
-      ),
-      React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } },
-        React.createElement(Field, { label: "Date paid", required: true },
-          React.createElement(Input, { type: "date", value: date, onChange: setDate })
-        ),
-        React.createElement(Field, { label: "Amount paid (\u20B1)", required: true },
-          React.createElement(Input, { type: "number", mono: true, step: "0.01", min: "0", value: amount, onChange: setAmount })
-        )
-      ),
-      React.createElement(Field, { label: "Paid from account" },
-        React.createElement(Select, {
-          value: accountId,
-          onChange: setAccountId,
-          options: [
-            { value: "", label: "\u2014 None / cash \u2014" },
-            ...state.cashAccounts.map(a => ({ value: a.id, label: a.name + " \xb7 " + fmtMoney(a.balance, { dec: 0 }) }))
-          ]
-        })
-      ),
-      +amount !== item.amount && React.createElement("div", {
-        style: { fontSize: 12.5, color: "var(--warn)", padding: "6px 10px", border: "1px solid var(--warn)", borderRadius: "var(--radius)" }
-      }, "Variance: ", fmtMoney(+amount - item.amount, { dec: 2 }), " from planned ", fmtMoney(item.amount, { dec: 2 }))
-    )
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Add/Edit Expected Income Modal
 // ---------------------------------------------------------------------------
 function ExpectedIncomeEditor({ item, onClose }) {
@@ -264,12 +211,11 @@ function ExpectedScreen() {
   const [editIncome, setEditIncome] = useState(null);
   const [editExpense, setEditExpense] = useState(null);
   const [realizeItem, setRealizeItem] = useState(null);
-  const [completeItem, setCompleteItem] = useState(null);
 
   // Paydays come from Earnings and bills from Payments; this page adds one-offs.
   const today = todayISO(), nowMonth = Money.logDate(state, today).slice(0, 7), [month, setMonth] = useState(nowMonth);
   const paydays = Money.periodsFor(state, month + "-01", Money.addDays(Money.shiftMonth(month, 1) + "-01", -1)).map(p => ({ id: p.key, pay: p, source: p.source.name, expectedDate: p.payDate, amount: p.amount, currency: "PHP", status: p.received ? "received" : "pending", actualAmount: p.received ? p.actual : null }));
-  const bills = Money.billsFor(state, month, today).filter(b => !b.skipped).map(b => (state.plannedExpenses || []).find(e => e.id === b.id) || { id: b.id, bill: b, particular: b.name, amount: b.amount, dueDate: b.dueDate, categoryId: b.categoryId, status: "pending", recurringId: b.type === "rec" ? b.refId : null, debtId: b.debtId || null });
+  const bills = Money.billsFor(state, month, today).filter(b => !b.skipped).map(b => ({ ...((state.plannedExpenses || []).find(e => e.id === b.id) || { auto: true }), status: b.paid ? "completed" : "pending", actualAmount: b.paid ? b.actual : b.got || null, id: b.id, bill: b, particular: b.name, amount: b.amount, dueDate: b.dueDate, categoryId: b.categoryId, recurringId: b.type === "rec" ? b.refId : null, debtId: b.debtId || null }));
   const [got, setGot] = useState(null), [payB, setPayB] = useState(null), plan = monthPlan(state, month, today, fxRate);
   const incomes = [...paydays, ...(state.expectedIncome || []).filter(e => !e.expectedDate || e.expectedDate.slice(0, 7) === month)].sort((a, b) => {
     if (a.status === "received" && b.status !== "received") return 1;
@@ -411,15 +357,15 @@ function ExpectedScreen() {
                           : React.createElement("span", { style: { color: "var(--faint)" } }, "\u2014")
                     ),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true }) }, fmtMoney(e.amount, { dec: 2 })),
-                    React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true, color: "var(--down)" }) }, e.status === "completed" ? fmtMoney(actual, { dec: 2 }) : "\u2014"),
+                    React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true, color: "var(--down)" }) }, actual ? fmtMoney(actual, { dec: 2 }) : "\u2014"),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true, color: variance !== null ? (variance <= 0 ? "var(--up)" : "var(--down)") : "var(--faint)" }) },
                       variance !== null ? (variance >= 0 ? "+" : "") + fmtMoney(variance, { dec: 2 }) : "\u2014"
                     ),
-                    React.createElement("td", { style: cellStyle({ pad: "10px 14px" }) }, statusChip(e.status, e.dueDate)),
+                    React.createElement("td", { style: cellStyle({ pad: "10px 14px" }) }, e.bill.got ? React.createElement(Chip, { tone: "warn" }, fmtMoney(e.bill.left) + " left") : statusChip(e.status, e.dueDate)),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right" }) },
                       React.createElement("div", { style: { display: "flex", gap: 4, justifyContent: "flex-end" } },
-                        e.status !== "completed" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => e.bill ? setPayB(e.bill) : setCompleteItem(e) }, "Mark paid"),
-                        !e.bill && React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditExpense(e), title: "Edit" })
+                        e.status !== "completed" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => setPayB(e.bill) }, e.bill.got ? "Pay the rest" : "Mark paid"),
+                        !e.auto && !e.bill.got && React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditExpense((state.plannedExpenses || []).find(x => x.id === e.id)), title: "Edit" })
                       )
                     )
                   );
@@ -434,7 +380,6 @@ function ExpectedScreen() {
     (showIncomeForm || editIncome) && React.createElement(ExpectedIncomeEditor, { item: editIncome, onClose: () => { setShowIncomeForm(false); setEditIncome(null); } }),
     (showExpenseForm || editExpense) && React.createElement(PlannedExpenseEditor, { item: editExpense, onClose: () => { setShowExpenseForm(false); setEditExpense(null); } }),
     realizeItem && React.createElement(RealizeIncomeModal, { item: realizeItem, onClose: () => setRealizeItem(null) }),
-    completeItem && asksGoal(state, billOf(completeItem)) ? React.createElement(PayModal, { bill: billOf(completeItem), onPay: o => actions.completePlannedExpense(completeItem.id, o.date, o.amount, o.accountId, o.goal), onClose: () => setCompleteItem(null) }) : completeItem && React.createElement(CompleteExpenseModal, { item: completeItem, onClose: () => setCompleteItem(null) })
   );
 }
 
@@ -442,6 +387,5 @@ Object.assign(window, {
   ExpectedScreen,
   ExpectedIncomeEditor,
   PlannedExpenseEditor,
-  RealizeIncomeModal,
-  CompleteExpenseModal
+  RealizeIncomeModal
 });

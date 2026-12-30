@@ -45,7 +45,7 @@ function CalendarScreen() {
       if (b.paid || b.skipped || Number(b.dueDate.slice(8)) !== day) continue;
       const cat = state.categories.find(c => c.id === b.categoryId);
       events.push({
-        id: b.id, label: b.name, amount: b.amount, kind: "expense",
+        id: b.id, label: b.got ? b.name + " (rest)" : b.name, amount: b.left, kind: "expense",
         color: b.type === "debt" ? "var(--down)" : b.type === "cred" ? "var(--warn)" : cat?.color || "var(--muted)",
         variant: b.type === "debt" ? "debt" : b.type === "cred" ? "credit" : "recurring"
       });
