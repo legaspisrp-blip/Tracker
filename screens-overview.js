@@ -19,13 +19,15 @@ function CashCheckerScreen() {
     }, /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement(Empty, {
       icon: ICONS.cash,
       title: "Add a cash account to start",
-      body: "Cash Checker shows how many days your cash lasts at your burn rate. It needs at least one account.",
+      body: "Cash Checker shows how many days your cash lasts. It needs at least one account.",
       padding: 80
     })));
   }
   const totalLiabilities30 = C.upcoming.filter(u => u.daysOut <= 30).reduce((s, u) => s + u.amount, 0);
   const totalLiabilities14 = C.upcoming.filter(u => u.daysOut <= 14).reduce((s, u) => s + u.amount, 0);
   const surplus30 = C.cashOnHand - totalLiabilities30;
+  const R = C.runway, runTone = !R ? "var(--faint)" : R.days > 90 ? "var(--up)" : R.days > 30 ? "var(--accent)" : R.days > 14 ? "var(--warn)" : "var(--down)";
+  const runText = !R ? "" : R.more ? "Your cash covers a full year of bills." : C.cashOnHand <= 0 ? "There's no cash left in your accounts." : "Runs out " + (R.days === 0 ? "today" : fmtDate(R.date, { year: true })) + (R.bills.length === 1 ? ", when " + R.bills[0].name + " is due." : R.bills.length ? ", when " + R.bills.length + " bills are due." : ".");
   // Bills already due count as spending, so an unlogged month never looks safe.
   const burn = Math.max(C.dailyBurn, totalLiabilities30 / 30);
   const safetyScore = Math.max(0, Math.min(100, Math.round(C.cashOnHand / Math.max(1, burn * 90) * 100)));
@@ -72,25 +74,13 @@ function CashCheckerScreen() {
       fontWeight: 600,
       lineHeight: 1,
       letterSpacing: "var(--tracking)",
-      color: tone
+      color: runTone
     }
-  }, C.survivalDays != null ? C.survivalDays : "—"), /*#__PURE__*/React.createElement("span", {
-    style: {
-      fontSize: 13,
-      color: "var(--muted)",
-      fontFamily: "var(--font-mono)"
-    }
-  }, C.survivalDays != null ? "days at current burn" : "log expenses to compute")), C.dailyBurn > 0 && /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontSize: 13,
-      color: "var(--muted)",
-      lineHeight: 1.5
-    }
-  }, "Daily burn: ", /*#__PURE__*/React.createElement(Num, {
-    weight: 700
-  }, fmtMoney(Math.round(C.dailyBurn))), " \xB7 Cash on hand: ", /*#__PURE__*/React.createElement(Num, {
-    weight: 700
-  }, fmtMoney(C.cashOnHand))))), /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement("div", {
+  }, R ? R.days + (R.more ? "+" : "") : "—"), R && React.createElement("span", {
+    style: { fontSize: 13, color: "var(--muted)" }
+  }, R.days === 1 ? "day" : "days")), React.createElement("div", {
+    style: { fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }
+  }, !R ? "Add your bills or log some spending to see how long your cash lasts." : React.createElement(React.Fragment, null, React.createElement("div", { style: { color: "var(--text)" } }, runText), "Counts unpaid bills", R.daily >= 1 ? " and about " + fmtMoney(Math.round(R.daily)) + " a day of other spending" : "", ", with no new pay.")))), /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement("div", {
     style: {
       padding: 22,
       display: "flex",

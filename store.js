@@ -376,7 +376,7 @@ function computeStats(state, options) {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const dayOfMonth = now.getDate();
   const dailyBurn = dayOfMonth ? monthExpense / dayOfMonth : 0;
-  const survivalDays = dailyBurn ? Math.floor(cashOnHand / dailyBurn) : null;
+  const runway = cashRunway(state, dateISO(now), cashOnHand), survivalDays = runway && runway.days;
   const upcoming = buildUpcoming(state, now);
   // Pay and bills still to come this month count too, so the score isn't thrown
   // off before the first payday is logged.
@@ -388,7 +388,7 @@ function computeStats(state, options) {
     lastMonthIncome, lastMonthExpense, incomeTrend, expenseTrend,
     activeDebts, monthlyDebtObligation, remainingPrincipal, totalPrincipal, paidPrincipal, debtPaidPct,
     totalCreditLimit, totalCreditUsed, creditUtilization,
-    byCategory: byCategorySorted, budgetStats, dailyBurn, survivalDays, daysInMonth, dayOfMonth,
+    byCategory: byCategorySorted, budgetStats, dailyBurn, survivalDays, runway, daysInMonth, dayOfMonth,
     upcoming, health,
     transactionsThisMonth: thisMonthTxs, transactionsLastMonth: lastMonthTxs,
     isEmpty: state.transactions.length === 0 && state.debts.length === 0 && state.creditAccounts.length === 0 && state.cashAccounts.length === 0 && state.incomeSources.length === 0
@@ -399,6 +399,26 @@ function sameMonth(dateStr, y, m) { if (!dateStr) return false; const p = dateSt
 function lastMonth(m) { return m === 0 ? 11 : m - 1; }
 function lastMonthYear(y, m) { return m === 0 ? y - 1 : y; }
 function dateISO(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+// How long cash lasts if no more pay came in: every unpaid bill on its due date
+// (this month's late ones today), plus the usual spending that isn't a bill.
+const RUNWAY_MAX = 365;
+function cashRunway(state, today, cash) {
+  const cashSpend = (state.transactions || []).filter(t => t.kind === "expense" && !t.chargedCreditId && t.date <= today);
+  const from = Money.addDays(today, -29), first = cashSpend.reduce((d, t) => t.date < d ? t.date : d, today);
+  const span = Math.min(30, Math.max(14, Math.round((Date.parse(today) - Date.parse(first)) / 864e5) + 1));
+  const daily = sumKind(cashSpend.filter(t => t.date >= from && !(t.plannedExpenseId || t.debtId || t.creditId || t.recurringId)), "expense") / span;
+  const end = Money.addDays(today, RUNWAY_MAX), due = {};
+  for (let m = today.slice(0, 7); m <= end.slice(0, 7); m = Money.shiftMonth(m, 1))
+    for (const b of Money.billsFor(state, m, today)) if (!b.paid && !b.skipped && b.amount > 0) { const d = b.dueDate < today ? today : b.dueDate; (due[d] = due[d] || []).push(b); }
+  if (!daily && !Object.keys(due).length) return null;
+  let left = cash;
+  for (let i = 0, d = today; i < RUNWAY_MAX; i++, d = Money.addDays(d, 1)) {
+    const bills = due[d] || [];
+    left = left - (i ? daily : 0) - bills.reduce((s, b) => s + b.amount, 0);
+    if (left < -0.005 || cash <= 0) return { days: i, date: d, bills, daily, more: false };
+  }
+  return { days: RUNWAY_MAX, date: null, bills: [], daily, more: true };
+}
 // Same bill list as the Payments screen, so paid, skipped and moved bills agree.
 function buildUpcoming(state, now) {
   const today = dateISO(now), end = Money.addDays(today, 59), items = [];

@@ -325,7 +325,7 @@ function Sidebar({
     }
   }, /*#__PURE__*/React.createElement(Chip, {
     tone: computed.survivalDays > 90 ? "up" : computed.survivalDays > 30 ? "accent" : "warn"
-  }, computed.survivalDays, "d runway")) : /*#__PURE__*/React.createElement("span", {
+  }, computed.survivalDays + (computed.runway.more ? "+" : "") + (computed.survivalDays === 1 ? " day of cash" : " days of cash"))) : /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 13,
       color: "var(--faint)",
