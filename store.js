@@ -263,7 +263,8 @@ function reducer(state, action) {
       const startedAt = action.exact ? p.startedAt : Math.max(p.startedAt || 0, state.startedAt || 0) || undefined;
       return { ...EMPTY_STATE, ...p, startedAt, session: { role: "owner", name: (p.session && p.session.name) || "" } };
     }
-    case "RESET_ALL": return { ...EMPTY_STATE, session: state.session, startedAt: nextStart(state) };
+    case "RESET_ALL": return { ...EMPTY_STATE, session: state.session, startedAt: nextStart(state), ...(action.from ? { trackFrom: action.from, opening: { date: action.from, amount: 0 } } : {}) };
+    case "SET_START": return { ...state, trackFrom: action.date, opening: { date: action.date, amount: action.amount } };
     case "BACKUP_NOW": return { ...state, lastBackup: Date.now() };
     default: return state;
   }
@@ -550,7 +551,8 @@ function StoreProvider({ children }) {
     setTaxYear: (year, q, patch) => dispatch({ type: "SET_TAX_YEAR", year, q, patch }),
     importPlan: (plan, mode) => dispatch({ type: "IMPORT_PLAN", plan, mode }),
     importState: (payload, exact) => dispatch({ type: "IMPORT_STATE", payload, exact }),
-    resetAll: () => dispatch({ type: "RESET_ALL" }),
+    resetAll: from => dispatch({ type: "RESET_ALL", from }),
+    setStart: (date, amount) => dispatch({ type: "SET_START", date, amount }),
     backupNow: () => dispatch({ type: "BACKUP_NOW" })
   }), []);
 

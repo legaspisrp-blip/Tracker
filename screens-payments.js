@@ -6,7 +6,7 @@
 
   function BillModal({ bill, month, file, onClose }) {
     const { state, actions } = useStore(), toast = useToast(), isNew = !bill, [saving, setSaving] = useState(false);
-    const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: todayISO(), accountId: M.defaultAccount(state), every: false, goal: setAsideFor(state, bill) }
+    const [f, setF] = useState(bill ? { name: bill.name, amount: bill.paid ? bill.actual : bill.amount, dueDate: bill.dueDate, fundedBy: bill.fundedBy || "", payDate: M.logDate(state, todayISO()), accountId: M.defaultAccount(state), every: false, goal: setAsideFor(state, bill) }
       : { name: "", amount: "", dueDate: month + "-01", fundedBy: "", accountId: "", every: true, categoryId: "cat-other-exp" });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
     const rc = useReceipt(bill || {}, bill ? bill.paid ? bill.actual : bill.amount : 0, file);
@@ -78,7 +78,7 @@
 
   function PaymentsScreen({ focusMonth }) {
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
-    const [month, setMonth] = useState(() => focusMonth || (today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
+    const [month, setMonth] = useState(() => focusMonth || (state.trackFrom > today ? state.trackFrom.slice(0, 7) : today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
     const [open, setOpen] = useState(null), [fileOver, setFileOver] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
     const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
     const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
@@ -89,7 +89,7 @@
     const [pace, setPace] = useState({}), late = live.some(b => !b.paid && b.dueDate < today), done = total > 0 && paid >= total;
     const toggle = (b, el) => {
       if (b.paid) { actions.unpayBill(b.id); toast(b.name + " back to unpaid."); }
-      else { const from = state.cashAccounts.find(a => a.id === M.defaultAccount(state)); actions.payBill(b, { date: today, amount: b.amount, accountId: from ? from.id : null }); toast(b.name + " paid " + fmtMoney(b.amount) + (from ? " from " + from.name : "") + (g => g ? ", kept in " + state.goals.find(x => x.id === g.goalId).name : "")(setAsideFor(state, b)) + ". Untick to undo.", "success"); flyCoin(el); }
+      else { const from = state.cashAccounts.find(a => a.id === M.defaultAccount(state)); actions.payBill(b, { date: M.logDate(state, today), amount: b.amount, accountId: from ? from.id : null }); toast(b.name + " paid " + fmtMoney(b.amount) + (from ? " from " + from.name : "") + (g => g ? ", kept in " + state.goals.find(x => x.id === g.goalId).name : "")(setAsideFor(state, b)) + ". Untick to undo.", "success"); flyCoin(el); }
     };
     const drop = env => {
       const b = drag; setDrag(null); setOver(null);

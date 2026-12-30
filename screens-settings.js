@@ -634,6 +634,7 @@ function DataSection() {
   } = useStore();
   const toast = useToast();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetFrom, setResetFrom] = useState(nextStartDate);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
   const [migrateResult, setMigrateResult] = useState(null);
 
@@ -879,11 +880,11 @@ function DataSection() {
     open: confirmReset,
     onClose: () => setConfirmReset(false),
     title: "Reset everything?",
-    body: /*#__PURE__*/React.createElement(React.Fragment, null, "This will delete ", /*#__PURE__*/React.createElement("strong", null, "all"), " transactions, debts, accounts, budgets, goals, recurring rules \u2014 everything except your login. ", /*#__PURE__*/React.createElement("strong", null, "This cannot be undone."), " Consider downloading a backup first."),
+    body: /*#__PURE__*/React.createElement(React.Fragment, null, "This will delete ", /*#__PURE__*/React.createElement("strong", null, "all"), " transactions, debts, accounts, budgets, goals, recurring rules \u2014 everything except your login. ", /*#__PURE__*/React.createElement("strong", null, "This cannot be undone."), " Consider downloading a backup first.", React.createElement("div", { style: { marginTop: 14 } }, React.createElement(Field, { label: "Start the new records on", hint: "Nothing before this date shows, and opening cash starts at ₱0" }, React.createElement(Input, { type: "date", value: resetFrom, onChange: setResetFrom })))),
     confirmLabel: "Reset all data",
     danger: true,
     onConfirm: () => {
-      actions.resetAll();
+      actions.resetAll(resetFrom);
       toast("All data reset.", "success");
     }
   }));

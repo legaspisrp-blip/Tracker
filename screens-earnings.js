@@ -25,7 +25,7 @@
   // --------------------------------------------------------------------------
   function ReceiveModal({ pay, onClose }) {
     const { state, actions } = useStore(), toast = useToast();
-    const [f, setF] = useState({ date: pay.payDate <= todayISO() ? pay.payDate : todayISO(), amount: pay.amount, withheld: "", accountId: M.defaultAccount(state) });
+    const [f, setF] = useState({ date: pay.payDate <= todayISO() ? pay.payDate : M.logDate(state, todayISO()), amount: pay.amount, withheld: "", accountId: M.defaultAccount(state) });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
     const diff = (+f.amount || 0) + (+f.withheld || 0) - pay.amount;
     const save = () => {
@@ -50,11 +50,11 @@
 
   function SourceModal({ source, onClose }) {
     const { state, actions } = useStore(), toast = useToast();
-    const [s, setS] = useState(source || { name: "", amount: "", currency: "PHP", color: COLORS[state.incomeSources.length % COLORS.length], schedule: { type: "semimonthly", day1: 15, day2: 31 }, doc: { kind: "invoice", rule: "daysBefore", days: 2 }, taxable: true, weekendPay: "none", weekendSend: "none", startDate: todayISO(), categoryId: "cat-freelance" });
+    const [s, setS] = useState(source || { name: "", amount: "", currency: "PHP", color: COLORS[state.incomeSources.length % COLORS.length], schedule: { type: "semimonthly", day1: 15, day2: 31 }, doc: { kind: "invoice", rule: "daysBefore", days: 2 }, taxable: true, weekendPay: "none", weekendSend: "none", startDate: state.trackFrom || todayISO(), categoryId: "cat-freelance" });
     const [ask, setAsk] = useState(false);
     const set = (k, v) => setS(x => ({ ...x, [k]: v })), setIn = (g, k, v) => setS(x => ({ ...x, [g]: { ...x[g], [k]: v } }));
     const sc = s.schedule, dc = s.doc || { kind: "none" }, anchored = sc.type === "weekly" || sc.type === "biweekly";
-    const preview = useMemo(() => { try { return M.periodsFor({ incomeSources: [{ ...s, id: "x", startDate: null }] }, todayISO(), M.addDays(todayISO(), 70)).slice(0, 3); } catch (e) { return []; } }, [s]);
+    const preview = useMemo(() => { try { return M.periodsFor({ trackFrom: state.trackFrom, incomeSources: [{ ...s, id: "x", startDate: null }] }, todayISO(), M.addDays(todayISO(), 70)).slice(0, 3); } catch (e) { return []; } }, [s]);
     const save = () => {
       if (!s.name.trim() || !(+s.amount > 0)) return toast("Add a name and the pay per payday.", "error");
       if (anchored && !sc.anchor) return toast("Pick any one payday so the rest can be worked out.", "error");
@@ -90,14 +90,15 @@
   // --------------------------------------------------------------------------
   function EarningsScreen({ setActive }) {
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
-    const sources = state.incomeSources.filter(s => !s.archived);
+    const sources = state.incomeSources.filter(s => !s.archived), home = M.logDate(state, today).slice(0, 7);
+    useEffect(() => { setMonth(home); }, [home]);
     const [tip, setTip] = useState(null);
-    const [month, setMonth] = useState(() => today.slice(0, 7)), [hidden, setHidden] = useState([]);
+    const [month, setMonth] = useState(() => M.logDate(state, today).slice(0, 7)), [del, setDel] = useState(null), [hidden, setHidden] = useState([]);
     const [receive, setReceive] = useState(null), [edit, setEdit] = useState(null), [doc, setDoc] = useState(null);
     const year = month.slice(0, 4);
-    const all = useMemo(() => M.periodsFor(state, year + "-01-01", year + "-12-31").filter(p => !hidden.includes(p.source.id)), [state.incomeSources, state.payLog, year, hidden]);
+    const all = useMemo(() => M.periodsFor(state, year + "-01-01", year + "-12-31").filter(p => !hidden.includes(p.source.id)), [state.incomeSources, state.payLog, state.trackFrom, year, hidden]);
     // Sends can fall in a different month from the payday they belong to.
-    const near = useMemo(() => M.periodsFor(state, M.addDays(month + "-01", -5), M.addDays(month + "-28", 45)).filter(p => !hidden.includes(p.source.id)), [state.incomeSources, state.payLog, month, hidden]);
+    const near = useMemo(() => M.periodsFor(state, M.addDays(month + "-01", -5), M.addDays(month + "-28", 45)).filter(p => !hidden.includes(p.source.id)), [state.incomeSources, state.payLog, state.trackFrom, month, hidden]);
 
     if (!sources.length) return h("div", { className: "lx" }, h("div", { className: "lx-card" }, h(Empty, {
       icon: ICONS.income, padding: 60, title: "Tell Ledger who pays you",
@@ -116,9 +117,16 @@
       ...near.filter(p => p.sendDate && p.sendDate.slice(0, 7) === month && !(p.source.startDate && p.sendDate < p.source.startDate)).map(p => ({ t: "send", date: p.sendDate, p })),
       ...near.filter(p => p.payDate.slice(0, 7) === month).map(p => ({ t: "pay", date: p.payDate, p }))
     ].sort((a, b) => a.date.localeCompare(b.date) || (a.t === "send" ? -1 : 1));
+    const gone = M.periodsFor(state, M.addDays(month + "-01", -5), M.addDays(month + "-28", 45), { includeRemoved: true }).filter(p => !hidden.includes(p.source.id) && (p.removed && p.payDate.slice(0, 7) === month || p.noSend && !p.removed && p.sendDate && p.sendDate.slice(0, 7) === month));
+    const what = del && (del.source ? "source" : del.t), who = del && (del.source || del.p.source).name;
+    const remove = () => {
+      if (del.source) actions.saveItem("incomeSources", { id: del.source.id, archived: true }); else actions.logPay(del.p.key, del.t === "send" ? { noSend: true } : { removed: true });
+      toast("Deleted.", "success");
+    };
     const go = n => setMonth(m => M.shiftMonth(m, n));
 
     const line = ({ t, date, p }) => {
+      const bin = !p.received && h(IconBtn, { icon: ICONS.trash, title: "Delete this " + (t === "send" ? p.docKind + " reminder" : "payday"), onClick: () => setDel({ t, p }) });
       const inv = state.invoices.find(i => i.payKey === p.key), late = date < today && !(t === "send" ? p.sent : p.received);
       const done = t === "send" ? p.sent : p.received;
       const click = () => {
@@ -134,17 +142,18 @@
           h("div", { className: "lx-name lx-cut", style: { fontWeight: 600 } }, t === "send" ? "Send " + p.source.name + " " + p.docKind : p.source.name + " payday"),
           h("div", { className: "lx-small lx-muted lx-cut" }, fmtDate(p.covFrom) + " – " + fmtDate(p.covTo), t === "send" && " · paid " + fmtDate(p.payDate), late && h("span", { style: { color: "var(--down)", fontWeight: 600 } }, " · " + M.when(M.diffDays(date, today))))),
         t === "send"
-          ? h("div", { className: "lx-row", style: { gap: 6 } }, h(Button, { size: "sm", onClick: () => setActive("timesheets", { sourceId: p.source.id, key: p.key }) }, "Hours"),
+          ? h("div", { className: "lx-row ev-acts", style: { gap: 6 } }, h(Button, { size: "sm", onClick: () => setActive("timesheets", { sourceId: p.source.id, key: p.key }) }, "Hours"),
               inv ? h(Button, { size: "sm", onClick: () => setDoc({ invoice: inv }) }, inv.number || "Open file")
-                : h(F, null, p.docKind === "invoice" && h(Button, { size: "sm", onClick: () => setDoc({ pay: p, create: true }) }, "Create"), h(Button, { size: "sm", icon: ICONS.upload, onClick: () => setDoc({ pay: p }) }, "Upload")))
-          : h("div", { className: "lx-num", style: { fontWeight: 600, color: p.received ? "var(--up)" : "var(--text)" } }, fmtMoney(p.received ? p.actual : p.amount, { dec: p.received && p.actual % 1 ? 2 : 0 })));
+                : h(F, null, p.docKind === "invoice" && h(Button, { size: "sm", onClick: () => setDoc({ pay: p, create: true }) }, "Create"), h(Button, { size: "sm", icon: ICONS.upload, onClick: () => setDoc({ pay: p }) }, "Upload")), bin)
+          : h("div", { className: "lx-num", style: { fontWeight: 600, color: p.received ? "var(--up)" : "var(--text)" } }, fmtMoney(p.received ? p.actual : p.amount, { dec: p.received && p.actual % 1 ? 2 : 0 })),
+        t === "pay" && bin);
     };
 
-    return h("div", { className: "lx" },
+    return h("div", { className: "lx" }, h(StartDate, { banner: true }),
       h("section", { className: "lx-card lx-pad" },
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
           h("div", null, h("div", { className: "lx-small lx-muted" }, "Received in " + year), h("div", { className: "lx-big", style: { color: "var(--up)" } }, fmtMoney(got)), h("div", { className: "lx-small lx-muted" }, "of ", h("span", { className: "lx-num" }, fmtMoney(total)), " expected")),
-          h("div", { className: "lx-row lx-wrap" }, h(MoveMoneyButton), h(Stepper, { label: year, onPrev: () => go(-12), onNext: () => go(12) }))),
+          h("div", { className: "lx-row lx-wrap" }, h(StartDate), h(MoveMoneyButton), h(Stepper, { label: year, onPrev: () => go(-12), onNext: () => go(12) }))),
         h("div", { className: "lx-year" }, bars.map(b => h("button", { key: b.k, type: "button", className: "lx-month", "aria-pressed": b.k === month, onClick: () => setMonth(b.k), onPointerEnter: () => setTip(b.k), onPointerLeave: () => setTip(null), onFocus: () => setTip(b.k), onBlur: () => setTip(null), "aria-label": monthLabel(b.k) + ", " + fmtMoney(b.got) + " received of " + fmtMoney(b.total) },
           h("div", { className: "lx-bar" }, h("i", { style: { height: b.total ? Math.max(3, b.total / max * 100) + "%" : "2px" } }, b.by.flatMap(x => [x.got > 0 && h("b", { key: x.s.id, style: { background: x.s.color, height: x.got / b.total * 100 + "%" } }), x.due > 0 && h("b", { key: x.s.id + "d", className: "due", style: { background: x.s.color, height: x.due / b.total * 100 + "%" } })]))),
           h("span", null, b.m), tip === b.k && b.total > 0 && h("div", { className: "ch-tip", style: { top: "auto", bottom: "calc(100% + 4px)", textAlign: "left", ...(+b.k.slice(5) > 6 ? { right: 0 } : { left: 0 }) } }, h("div", { className: "ch-tip-t" }, monthLabel(b.k)), b.by.map(x => h("div", { key: x.s.id, className: "ch-tip-r" }, h("i", { style: { background: x.s.color } }), h("b", null, fmtMoney(x.got + x.due)), h("div", null, x.s.name))), h("div", { className: "ch-tip-f" }, fmtMoney(b.got) + " received of " + fmtMoney(b.total)))))),
@@ -153,9 +162,10 @@
       h("div", { className: "lx-split" },
         h("section", { className: "lx-card" },
           h("div", { className: "lx-row lx-wrap lx-pad", style: { justifyContent: "space-between", borderBottom: "1px solid var(--border)" } },
-            h(Stepper, { label: monthLabel(month), onPrev: () => go(-1), onNext: () => go(1), onToday: () => setMonth(today.slice(0, 7)) }),
+            h(Stepper, { label: monthLabel(month), onPrev: () => go(-1), onNext: () => go(1), onToday: () => setMonth(home) }),
             h("div", { className: "lx-num lx-small lx-muted" }, fmtMoney(cur.got) + " of " + fmtMoney(cur.total))),
-          events.length ? h("div", null, events.map(line)) : h(Empty, { title: "No paydays this month", body: "Sources start on their “track from” date. Edit a source to change it.", padding: 40 })),
+          events.length ? h("div", null, events.map(line)) : h(Empty, { title: "No paydays this month", body: "Sources start on their “track from” date. Edit a source to change it.", padding: 40 }),
+          gone.length > 0 && h("div", { className: "lx-line" }, h("span", { className: "lx-small lx-muted lx-grow" }, gone.length + " deleted this month"), h(Button, { size: "sm", onClick: () => { for (const p of gone) actions.logPay(p.key, p.removed ? { removed: false } : { noSend: false }); toast("Brought back.", "success"); } }, "Bring back"))),
         h("section", { className: "lx-card" },
           h("div", { className: "lx-row lx-pad", style: { justifyContent: "space-between", borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "Income sources"), h(Button, { size: "sm", icon: ICONS.plus, onClick: () => setEdit({}) }, "Add source")),
           sources.map(s => {
@@ -165,8 +175,12 @@
               h("div", { className: "lx-grow" },
                 h("div", { className: "lx-row", style: { justifyContent: "space-between" } }, h("button", { type: "button", className: "lx-linkbtn lx-cut", style: { fontWeight: 600 }, onClick: () => setEdit(s) }, s.name), h("span", { className: "lx-num" }, fmtMoney(s.amount))),
                 h("div", { className: "lx-meter", style: { height: 4 } }, h("i", { style: { width: (t ? g / t * 100 : 0) + "%", background: s.color } })),
-                h("div", { className: "lx-small lx-muted" }, next ? "Next payday " + fmtDate(next.payDate) : "No payday in the next 45 days")));
+                h("div", { className: "lx-small lx-muted" }, next ? "Next payday " + fmtDate(next.payDate) : "No payday in the next 45 days")),
+              h(IconBtn, { icon: ICONS.edit, title: "Edit " + s.name, onClick: () => setEdit(s) }), h(IconBtn, { icon: ICONS.trash, title: "Delete " + s.name, onClick: () => setDel({ source: s }) }));
           }))),
+      h(ConfirmDialog, { open: !!del, onClose: () => setDel(null), danger: true, confirmLabel: "Delete", onConfirm: remove,
+        title: !del ? "" : what === "source" ? "Delete " + who + "?" : what === "send" ? "Delete this " + del.p.docKind + " reminder?" : "Delete this payday?",
+        body: !del ? "" : what === "source" ? "All its upcoming paydays and reminders disappear. Pay you already recorded stays in Transactions." : what === "send" ? "Only this one goes. " + who + "'s payday on " + fmtDate(del.p.payDate) + " stays." : "Only the " + who + " payday on " + fmtDate(del.p.payDate) + " goes, with its " + (del.p.docKind || "reminders") + ". Its other paydays stay." }),
       receive && h(ReceiveModal, { pay: receive, onClose: () => setReceive(null) }),
       edit && h(SourceModal, { source: edit.id ? edit : null, onClose: () => setEdit(null) }),
       doc && h(DocumentModal, { ...doc, onClose: () => setDoc(null) }));

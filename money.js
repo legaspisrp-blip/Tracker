@@ -76,8 +76,12 @@
     const p = previousPayday(s, d);
     return [addDays(p, 1), d];
   }
+  // Records can't fall before the start date, so nothing is dated earlier.
+  const logDate = (state, today) => state.trackFrom && state.trackFrom > today ? state.trackFrom : today;
   function periodsFor(state, from, to, opts) {
-    const log = state.payLog || {}, out = [];
+    // Nothing before state.trackFrom counts. A payday on the day before it moves
+    // to it, and so does anything that had to be sent earlier.
+    const log = state.payLog || {}, out = [], T = state.trackFrom || "", eve = T && addDays(T, -1), all = opts && opts.includeRemoved;
     for (const s of state.incomeSources || []) {
       if (s.archived) continue;
       // Look a little wider than asked, because weekends can move a date.
@@ -85,18 +89,19 @@
       // A payday moved by hand counts where it moved to, however far that is.
       if (!(opts && opts.nominal)) for (const k in log) { const d = k.slice(s.id.length + 1), at = log[k] && log[k].payDate; if (at && at >= from && at <= to && k === s.id + "|" + d && !days.includes(d)) days.push(d); }
       for (const d of days) {
-        if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate) continue;
-        const key = s.id + "|" + d, l = log[key] || {};
-        const payDate = l.payDate || (s.weekendPay === "prev" ? prevWorkday(d) : d);
+        const key = s.id + "|" + d, l = log[key] || {}, base = s.weekendPay === "prev" ? prevWorkday(d) : d, carried = !!T && base === eve;
+        if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate && !(carried && s.startDate <= T)) continue;
+        const payDate = l.payDate || (carried ? T : base);
+        if (T && payDate < T && !l.received || l.removed && !all) continue;
         const ref = opts && opts.nominal ? d : payDate;
         if (ref < from || ref > to) continue;
-        const send = nominalSend(s, d), cov = coverage(s, d);
+        const due = l.noSend && !all ? null : nominalSend(s, d), send = due && T && due < T ? T : due, cov = coverage(s, d);
         out.push({
           key, source: s, nominal: d, payDate,
           sendDate: send && (l.sendDate || (s.weekendSend === "next" ? nextWorkday(send) : send)),
           docKind: send ? s.doc.kind : null, covFrom: l.covFrom || cov[0], covTo: l.covTo || cov[1],
           amount: l.amount != null ? l.amount : s.amount || 0,
-          sent: !!l.sent || !!l.received, received: !!l.received, actual: l.actual, log: l
+          sent: !!l.sent || !!l.received, received: !!l.received, removed: !!l.removed, noSend: !!l.noSend, actual: l.actual, log: l
         });
       }
     }
@@ -143,7 +148,7 @@
     const now = today.slice(0, 7);
     for (const d of state.debts || []) {
       if (!activeInMonth(d, month)) continue;
-      const base = d.startMonth && d.startMonth > now ? d.startMonth : now;
+      const base = [d.startMonth || now, (state.trackFrom || now).slice(0, 7), now].sort()[2];
       let rem = debtRemaining(d), due = Math.min(debtStep(d), rem);
       for (let k = base; k < month; k = shiftMonth(k, 1)) {
         const pe = (state.plannedExpenses || []).find(x => x.debtId === d.id && x.dueDate && x.dueDate.slice(0, 7) === k);
@@ -166,7 +171,7 @@
         categoryId: pe.categoryId, accountId: pe.accountId, accountLabel: ""
       });
     }
-    return rows.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return rows.filter(b => b.paid || !state.trackFrom || b.dueDate >= state.trackFrom).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
   // Bills due on the 1st are paid from paydays on the 16th–end of the month
@@ -413,7 +418,7 @@
   // What picking dates for one period changes: { logs: {key: patch}, cutoffs }.
   // Its neighbours move so that no day is missed or paid twice.
   function coveragePlan(state, s, p, from, to, repeat) {
-    const near = periodsFor({ ...state, incomeSources: [s] }, addDays(p.payDate, -400), addDays(p.payDate, 800)), i = near.findIndex(x => x.key === p.key), before = near[i - 1], after = near[i + 1], logs = {};
+    const near = periodsFor({ ...state, incomeSources: [s] }, addDays(p.payDate, -400), addDays(p.payDate, 800), { includeRemoved: true }), i = near.findIndex(x => x.key === p.key), before = near[i - 1], after = near[i + 1], logs = {};
     if (!from || !to || to < from) return { error: "The To date has to be on or after the From date." };
     if (diffDays(to, from) > 92) return { error: "Pick three months or less." };
     if (before && before.covFrom >= from) return { error: "That takes every day of the period before, " + shortDate(before.covFrom) + " to " + shortDate(before.covTo) + "." };
@@ -440,7 +445,7 @@
     rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
-    periodsFor, billsFor, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,
+    periodsFor, logDate, billsFor, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,
     PH_TAX, graduatedTax, incomeTax, taxTotal, taxYear, REMINDER_DEFAULTS, reminders, digestText, icsFor
   };
 })(typeof window !== "undefined" ? window : globalThis);
