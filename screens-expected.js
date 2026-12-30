@@ -243,10 +243,8 @@ function PlannedExpenseEditor({ item, onClose }) {
 // ---------------------------------------------------------------------------
 function statusChip(status, dueDate) {
   if (status === "completed" || status === "received") return React.createElement(Chip, { tone: "up" }, status);
-  const today = new Date(); today.setHours(0,0,0,0);
-  const due = dueDate ? new Date(dueDate) : null;
-  if (!due) return React.createElement(Chip, { tone: "muted" }, "pending");
-  const diff = Math.ceil((due - today) / 86400000);
+  if (!dueDate) return React.createElement(Chip, { tone: "muted" }, "pending");
+  const diff = Math.round((Date.parse(dueDate) - Date.parse(todayISO())) / 864e5);
   if (diff < 0) return React.createElement(Chip, { tone: "down" }, "overdue");
   if (diff <= 3) return React.createElement(Chip, { tone: "warn" }, "due soon");
   if (diff <= 7) return React.createElement(Chip, { tone: "warn" }, "this week");
@@ -268,14 +266,19 @@ function ExpectedScreen() {
   const [realizeItem, setRealizeItem] = useState(null);
   const [completeItem, setCompleteItem] = useState(null);
 
-  const incomes = [...(state.expectedIncome || [])].sort((a, b) => {
+  // Paydays come from Earnings and bills from Payments; this page adds one-offs.
+  const today = todayISO(), nowMonth = Money.logDate(state, today).slice(0, 7), [month, setMonth] = useState(nowMonth);
+  const paydays = Money.periodsFor(state, month + "-01", Money.addDays(Money.shiftMonth(month, 1) + "-01", -1)).map(p => ({ id: p.key, pay: p, source: p.source.name, expectedDate: p.payDate, amount: p.amount, currency: "PHP", status: p.received ? "received" : "pending", actualAmount: p.received ? p.actual : null }));
+  const bills = Money.billsFor(state, month, today).filter(b => !b.skipped).map(b => (state.plannedExpenses || []).find(e => e.id === b.id) || { id: b.id, bill: b, particular: b.name, amount: b.amount, dueDate: b.dueDate, categoryId: b.categoryId, status: "pending", recurringId: b.type === "rec" ? b.refId : null, debtId: b.debtId || null });
+  const [got, setGot] = useState(null), [payB, setPayB] = useState(null), plan = monthPlan(state, month, today, fxRate);
+  const incomes = [...paydays, ...(state.expectedIncome || []).filter(e => !e.expectedDate || e.expectedDate.slice(0, 7) === month)].sort((a, b) => {
     if (a.status === "received" && b.status !== "received") return 1;
     if (b.status === "received" && a.status !== "received") return -1;
     const da = a.expectedDate || "9999";
     const db = b.expectedDate || "9999";
     return da.localeCompare(db);
   });
-  const expenses = [...(state.plannedExpenses || [])].sort((a, b) => {
+  const expenses = [...bills].sort((a, b) => {
     // Completed go to bottom
     if (a.status === "completed" && b.status !== "completed") return 1;
     if (b.status === "completed" && a.status !== "completed") return -1;
@@ -285,12 +288,6 @@ function ExpectedScreen() {
     return da.localeCompare(db);
   });
 
-  const totalExpIncome = incomes.filter(e => e.status !== "received").reduce((s, e) => s + toPHP(e.amount, e.currency), 0);
-  // actualAmount is always stored in PHP — don't apply currency conversion to it
-  const totalActIncome = incomes.filter(e => e.status === "received").reduce((s, e) => s + (e.actualAmount || toPHP(e.amount, e.currency)), 0);
-  const totalExpExpense = expenses.filter(e => e.status !== "completed").reduce((s, e) => s + (e.amount || 0), 0);
-  const totalActExpense = expenses.filter(e => e.status === "completed").reduce((s, e) => s + (e.actualAmount || e.amount || 0), 0);
-
   const tabs = [
     { id: "income", label: "Expected income", count: incomes.length },
     { id: "expenses", label: "Planned expenses", count: expenses.length }
@@ -298,14 +295,16 @@ function ExpectedScreen() {
 
   return React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12, padding: 14 } },
 
+    React.createElement("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between" } }, React.createElement(Stepper, { label: monthLabel(month), onPrev: () => setMonth(Money.shiftMonth(month, -1)), onNext: () => setMonth(Money.shiftMonth(month, 1)), onToday: () => setMonth(nowMonth) }), React.createElement("span", { className: "lx-small lx-muted" }, "Paydays come from Earnings, bills from Payments.")),
+
     // KPI row
     React.createElement("div", {
       style: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 1, background: "var(--border)", border: "1px solid var(--border)", borderRadius: "var(--radius)", overflow: "hidden" }
     },
-      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Income expected", value: fmtMoney(totalExpIncome), color: "var(--up)" })),
-      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Income received", value: fmtMoney(totalActIncome), color: "var(--up)" })),
-      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Expenses planned", value: fmtMoney(totalExpExpense), color: "var(--down)" })),
-      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Expenses paid", value: fmtMoney(totalActExpense), color: "var(--down)" }))
+      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Income expected", value: fmtMoney(plan.in.planned), color: "var(--up)" })),
+      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Income received", value: fmtMoney(plan.in.actual), color: "var(--up)" })),
+      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Expenses planned", value: fmtMoney(plan.out.planned), color: "var(--down)" })),
+      React.createElement("div", { style: { background: "var(--panel)" } }, React.createElement(KPI, { label: "Spent", value: fmtMoney(plan.out.actual), sub: "bills and everything else", color: "var(--down)" }))
     ),
 
     // Tab panel
@@ -330,13 +329,13 @@ function ExpectedScreen() {
 
       tab === "income" && React.createElement("div", null,
         incomes.length === 0
-          ? React.createElement(Empty, { icon: ICONS.income, title: "No expected income yet", body: "Add income you are expecting from clients, salary, or other sources.", padding: 50 })
+          ? React.createElement(Empty, { icon: ICONS.income, title: "No expected income yet", body: "Add your clients on Earnings and their paydays show here. Add one-off money with the button above.", padding: 50 })
           : React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
               React.createElement("thead", null,
                 React.createElement("tr", { style: { fontSize: 12, letterSpacing: "0", textTransform: "none", color: "var(--faint)", fontWeight: 600 } },
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Source"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Expected date"),
-                  React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Confidence"),
+                  React.createElement("th", { style: cellStyle({ pad: "8px 14px" }) }, "Type"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px", align: "right" }) }, "Expected"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px", align: "right" }) }, "Actual"),
                   React.createElement("th", { style: cellStyle({ pad: "8px 14px", align: "right" }) }, "Variance"),
@@ -352,7 +351,7 @@ function ExpectedScreen() {
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", weight: 500 }) }, e.source),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", mono: true, color: "var(--muted)" }) }, fmtDate(e.expectedDate)),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px" }) },
-                      React.createElement(Chip, { tone: e.confidence === "high" ? "up" : e.confidence === "low" ? "down" : "muted" }, e.confidence)
+                      e.pay ? React.createElement("span", { style: { color: "var(--muted)" } }, "Payday") : React.createElement(Chip, { tone: e.confidence === "high" ? "up" : e.confidence === "low" ? "down" : "muted" }, e.confidence)
                     ),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true }) },
                     e.currency === "USD"
@@ -369,8 +368,8 @@ function ExpectedScreen() {
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px" }) }, statusChip(e.status, e.expectedDate)),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right" }) },
                       React.createElement("div", { style: { display: "flex", gap: 4, justifyContent: "flex-end" } },
-                        e.status !== "received" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => setRealizeItem(e) }, "Mark received"),
-                        React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditIncome(e), title: "Edit" })
+                        e.status !== "received" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => e.pay ? setGot(e.pay) : setRealizeItem(e) }, "Mark received"),
+                        !e.pay && React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditIncome(e), title: "Edit" })
                       )
                     )
                   );
@@ -419,8 +418,8 @@ function ExpectedScreen() {
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px" }) }, statusChip(e.status, e.dueDate)),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right" }) },
                       React.createElement("div", { style: { display: "flex", gap: 4, justifyContent: "flex-end" } },
-                        e.status !== "completed" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => setCompleteItem(e) }, "Mark paid"),
-                        React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditExpense(e), title: "Edit" })
+                        e.status !== "completed" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => e.bill ? setPayB(e.bill) : setCompleteItem(e) }, "Mark paid"),
+                        !e.bill && React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditExpense(e), title: "Edit" })
                       )
                     )
                   );
@@ -431,6 +430,7 @@ function ExpectedScreen() {
     ),
 
     // Modals
+    got && React.createElement(ReceiveModal, { pay: got, onClose: () => setGot(null) }), payB && React.createElement(PayModal, { bill: payB, onPay: o => actions.payBill(payB, o), onClose: () => setPayB(null) }),
     (showIncomeForm || editIncome) && React.createElement(ExpectedIncomeEditor, { item: editIncome, onClose: () => { setShowIncomeForm(false); setEditIncome(null); } }),
     (showExpenseForm || editExpense) && React.createElement(PlannedExpenseEditor, { item: editExpense, onClose: () => { setShowExpenseForm(false); setEditExpense(null); } }),
     realizeItem && React.createElement(RealizeIncomeModal, { item: realizeItem, onClose: () => setRealizeItem(null) }),

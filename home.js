@@ -56,13 +56,14 @@
     const { state } = useStore(), today = todayISO(), [span, setSpan] = useState(30), [pick, setPick] = useState(null);
     const days = useMemo(() => {
       const end = M.addDays(today, span - 1), by = {}, at = d => by[d] = by[d] || { in: 0, out: 0, items: [] };
-      for (const p of M.periodsFor(state, today, end)) if (!p.received) { const d = at(p.payDate); d.in += p.amount; d.items.push({ name: p.source.name + " payday", amount: p.amount, in: true }); }
-      for (let m = today.slice(0, 7); m <= end.slice(0, 7); m = M.shiftMonth(m, 1)) for (const b of M.billsFor(state, m, today)) if (!b.paid && !b.skipped && b.dueDate >= today && b.dueDate <= end) { const d = at(b.dueDate); d.out += b.amount; d.items.push({ name: b.name, amount: b.amount }); }
+      const tag = x => x.late ? ", late since " + M.shortDate(x.payDate || x.dueDate) : "";
+      for (const p of M.openPays(state, today, end)) { const d = at(p.on); d.in += p.amount; d.items.push({ name: p.source.name + " payday" + tag(p), amount: p.amount, in: true }); }
+      for (const b of M.openBills(state, today, end)) { const d = at(b.on); d.out += b.amount; if (b.late) d.late = (d.late || 0) + b.amount; d.items.push({ name: b.name + tag(b), amount: b.amount }); }
       let run = 0; return Array.from({ length: span }, (_, k) => { const date = M.addDays(today, k), d = by[date] || { in: 0, out: 0, items: [] }; run += d.in - d.out; return { date, ...d, run }; });
     }, [state, span, today]);
     const sel = days.find(d => d.date === pick) || days.find(d => d.items.length), low = days.reduce((a, b) => b.run < a.run ? b : a, days[0]);
     if (!days.some(d => d.items.length)) return null;
-    return h("section", { className: "lx-card" }, h(Head, { title: "What's coming", sub: low.run < 0 ? "Bills outrun paydays by up to " + fmtMoney(-low.run) + ", on " + M.shortDate(low.date) + ". Keep that much in cash." : "Paydays stay ahead of bills the whole way." }, h(Seg, { label: "Days shown", value: span, onChange: setSpan, options: [[14, "2 weeks"], [30, "30 days"], [60, "60 days"]] })),
+    return h("section", { className: "lx-card" }, h(Head, { title: "What's coming", sub: (days[0].late ? fmtMoney(days[0].late) + " in late bills is counted today. " : "") + (low.run < 0 ? "Bills outrun paydays by up to " + fmtMoney(-low.run) + ", on " + M.shortDate(low.date) + ". Keep that much in cash." : "Paydays stay ahead of bills the whole way.") }, h(Seg, { label: "Days shown", value: span, onChange: setSpan, options: [[14, "2 weeks"], [30, "30 days"], [60, "60 days"]] })),
       h("div", { className: "side" }, h(FlowBars, { days, picked: sel && sel.date, onPick: setPick }),
         sel && h("div", { className: "day", key: sel.date }, h("h3", null, M.parse(sel.date).toLocaleDateString("en-PH", { weekday: "long", month: "short", day: "numeric" })),
           h("ul", null, sel.items.length ? sel.items.map((x, k) => h("li", { key: k }, h("i", { style: { background: x.in ? "var(--in)" : "var(--out)" } }), h("span", null, x.name), h("b", null, (x.in ? "+" : "−") + fmtMoney(x.amount)))) : h("li", null, "Nothing planned.")),

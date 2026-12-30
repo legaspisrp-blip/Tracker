@@ -110,9 +110,11 @@ function Panel({
       ...style
     }
   }, rest), title && /*#__PURE__*/React.createElement("div", {
+    className: "p-hd",
     style: {
       display: "flex",
       alignItems: "center",
+      flexWrap: "wrap",
       justifyContent: "space-between",
       padding: dense ? "8px 12px" : "12px 16px",
       borderBottom: "1px solid var(--border)",

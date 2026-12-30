@@ -123,6 +123,9 @@ Settings → Data → Load plan file → Clear and start fresh. It downloads a b
 ### Opening cash and corrections
 `cash-records.js` holds `state.opening`; each month's opening and closing cash follow from it and the records, and any difference from the real balances is its own line. A bill rule can name a goal (`goalId`, `goalPlace`, `thenGoalId`): paying it is still spending, and a linked savings entry (`txId`) records the money kept. A correction file (`ledgerFix`), opened with Load plan file, puts named records right after a preview.
 
+### What's still owed
+`Money.openBills` and `Money.openPays` list unpaid bills and unlogged pay, late ones included, up to two months back and never before the start date. Overview, Cash Checker, Forecast, Money Coach, Health and Payments all use them, so their totals agree.
+
 ### Sent pay periods
 `pay-sync.js`: Earnings, Timesheets and Invoices share `state.payLog[key]`. Sending from any of them locks the hours, sets the pay expected and marks the linked invoice sent. Pay date and invoice due date move together.
 

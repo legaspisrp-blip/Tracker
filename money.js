@@ -295,10 +295,29 @@
   const when = n => n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "1 day late" : n < 0 ? -n + " days late" : "in " + n + " days";
   const shortDate = s => parse(s).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
 
+  // How far back unfinished things still count: two months, never before the
+  // start date. Without a start date, old months may simply never have been ticked.
+  const openFrom = (state, today, far) => { const T = state.trackFrom, back = shiftMonth(today.slice(0, 7), -2) + "-01"; return T ? (T > back ? T : back) : far || today.slice(0, 8) + "01"; };
+  // Unpaid bills up to `end`, oldest first. Late ones stay until paid or skipped;
+  // `on` is the day the money is needed. Every total of what's still owed uses this.
+  function openBills(state, today, end) {
+    const out = [], left = {}, from = openFrom(state, today); for (const d of state.debts || []) left[d.id] = debtRemaining(d);
+    for (let m = from.slice(0, 7); m <= end.slice(0, 7); m = shiftMonth(m, 1))
+      for (const b of billsFor(state, m, today)) {
+        let amount = b.amount; if (b.paid || b.skipped || b.dueDate > end) continue;
+        if (b.type === "debt" && b.debtId in left) { amount = r2(Math.min(amount, left[b.debtId])); left[b.debtId] = r2(left[b.debtId] - amount); }
+        if (amount > 0) out.push({ ...b, amount, late: b.dueDate < today, on: b.dueDate < today ? today : b.dueDate });
+      }
+    return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }
+  // Pay not logged yet, the same way.
+  const openPays = (state, today, end) => periodsFor(state, openFrom(state, today, addDays(today, -31)), end).filter(p => !p.received).map(p => ({ ...p, late: p.payDate < today, on: p.payDate < today ? today : p.payDate }));
+
   function reminders(state, today) {
     const cfg = Object.assign({}, REMINDER_DEFAULTS, (state.settings || {}).reminders), out = [];
     const push = x => { x.daysOut = diffDays(x.date, today); x.when = when(x.daysOut); out.push(x); };
-    for (const p of periodsFor(state, addDays(today, -31), addDays(today, 60))) {
+    const since = state.trackFrom ? openFrom(state, today) : addDays(today, -31);
+    for (const p of periodsFor(state, since, addDays(today, 60))) {
       const cov = shortDate(p.covFrom) + " – " + shortDate(p.covTo);
       if (p.sendDate && !p.sent && p.sendDate <= addDays(today, cfg.sendLead) && !(p.source.startDate && p.sendDate < p.source.startDate))
         push({ id: "send:" + p.key, kind: "send", date: p.sendDate, title: "Send " + p.source.name + " " + p.docKind, detail: "Covers " + cov, amount: p.amount, key: p.key, screen: "earnings" });
@@ -306,9 +325,9 @@
         push({ id: "pay:" + p.key, kind: "pay", date: p.payDate, title: p.source.name + " pay not logged yet", detail: "Expected " + peso(p.amount), amount: p.amount, key: p.key, screen: "earnings" });
     }
     const byDate = {}, cur = today.slice(0, 7);
-    for (const m of [shiftMonth(cur, -1), cur, shiftMonth(cur, 1)])
+    for (const m of [shiftMonth(cur, -2), shiftMonth(cur, -1), cur, shiftMonth(cur, 1)])
       for (const b of billsFor(state, m, today)) {
-        if (b.paid || b.skipped || b.dueDate > addDays(today, cfg.billLead) || b.dueDate < addDays(today, -31)) continue;
+        if (b.paid || b.skipped || b.dueDate > addDays(today, cfg.billLead) || b.dueDate < since) continue;
         (byDate[b.dueDate] = byDate[b.dueDate] || []).push(b);
       }
     for (const d of Object.keys(byDate)) {
@@ -453,7 +472,7 @@
     rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
-    periodsFor, logDate, billsFor, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,
+    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, billId, debtRemaining, debtStep, debtDue, debtPayoff,
     PH_TAX, graduatedTax, incomeTax, taxTotal, taxYear, REMINDER_DEFAULTS, reminders, digestText, icsFor
   };
 })(typeof window !== "undefined" ? window : globalThis);

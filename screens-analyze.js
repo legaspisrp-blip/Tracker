@@ -511,7 +511,7 @@ function ForecastScreen() {
   const [showAdd, setShowAdd] = useState(false);
   // Compute future cash trajectory using actual obligations + expected income
   const fcToday = dateISO(new Date());
-  const paydays = Money.periodsFor(state, fcToday, Money.addDays(fcToday, 60)).filter(p => !p.received);
+  const paydays = Money.openPays(state, fcToday, Money.addDays(fcToday, 60)), [allBills, setAllBills] = useState(false), lateBills = computed.upcoming.filter(u => u.late).reduce((s, u) => s + u.amount, 0);
   const incomeRules = state.recurring.filter(x => x.kind === "income" && x.frequency === "monthly");
   function projectScenario(usdRate) {
     const points = [];
@@ -523,16 +523,16 @@ function ForecastScreen() {
       d.setHours(0, 0, 0, 0);
       const ds = dateISO(d);
       // paydays from Earnings, monthly income rules, and expected income
-      for (const p of paydays) if (p.payDate === ds) cash += p.amount;
+      for (const p of paydays) if (p.on === ds) cash += p.amount;
       for (const x of incomeRules) if (x.dueDay === d.getDate()) cash += x.amount;
       for (const e of state.expectedIncome) {
-        if (e.expectedDate === ds) {
+        if (e.status !== "received" && e.expectedDate === ds) {
           cash += e.currency === "USD" ? e.amount * usdRate : e.amount;
         }
       }
       // obligations on this day
       for (const u of computed.upcoming) {
-        if (u.date === ds) cash -= u.amount;
+        if (u.on === ds) cash -= u.amount;
       }
       points.push({
         day,
@@ -547,9 +547,9 @@ function ForecastScreen() {
   const risk = projectScenario(rate * 0.975);
   const minCash = Math.min(...safe.map(p => p.cash));
   const closeCash = safe[safe.length - 1]?.cash || 0;
-  const totalExpectedUSD = state.expectedIncome.filter(e => e.currency === "USD").reduce((s, e) => s + e.amount, 0);
-  const totalExpectedPHP = state.expectedIncome.filter(e => e.currency === "PHP").reduce((s, e) => s + e.amount, 0);
-  const totalExpectedPHPConverted = totalExpectedPHP + totalExpectedUSD * rate;
+  const totalExpectedUSD = state.expectedIncome.filter(e => e.status !== "received" && e.currency === "USD").reduce((s, e) => s + e.amount, 0);
+  const totalExpectedPHP = state.expectedIncome.filter(e => e.status !== "received" && e.currency !== "USD").reduce((s, e) => s + e.amount, 0);
+  const payTotal = paydays.reduce((s, p) => s + p.amount, 0), totalExpectedPHPConverted = payTotal + totalExpectedPHP + totalExpectedUSD * rate;
   const totalObligations = computed.upcoming.reduce((s, u) => s + u.amount, 0);
   return /*#__PURE__*/React.createElement("div", {
     style: {
@@ -631,7 +631,7 @@ function ForecastScreen() {
       textTransform: "none",
       fontWeight: 600
     }
-  }, "Expected USD \xB7 ", state.expectedIncome.filter(e => e.currency === "USD").length, " items"), /*#__PURE__*/React.createElement(Num, {
+  }, "Expected USD \xB7 ", state.expectedIncome.filter(e => e.status !== "received" && e.currency === "USD").length, " items"), /*#__PURE__*/React.createElement(Num, {
     weight: 700,
     size: 20
   }, "$", totalExpectedUSD.toLocaleString()), /*#__PURE__*/React.createElement("div", {
@@ -662,7 +662,7 @@ function ForecastScreen() {
       fontFamily: "var(--font-mono)",
       marginTop: 2
     }
-  }, "Over next 60 days")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, "Paydays and other income, next 60 days")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12,
       color: "var(--muted)",
@@ -757,7 +757,7 @@ function ForecastScreen() {
       ? [{ key: "safe", label: "At this rate", color: "var(--in)", fill: 0.10 }, { key: "best", label: "Dollar up 2.5%", color: "var(--up)", dotted: true }, { key: "risk", label: "Dollar down 2.5%", color: "var(--out)", dotted: true }]
       : [{ key: "safe", label: "Cash", color: "var(--in)", fill: 0.10 }]
   }))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Expected income \xB7 next 60 days",
+    title: "Other expected income \xB7 next 60 days",
     action: /*#__PURE__*/React.createElement(Button, {
       icon: ICONS.plus,
       variant: "primary",
@@ -766,7 +766,7 @@ function ForecastScreen() {
   }, state.expectedIncome.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
     icon: ICONS.income,
     title: "No expected income",
-    body: "Add upcoming payments (especially USD ones \u2014 they auto-convert at the rate above) to power the forecast.",
+    body: "Your paydays from Earnings are already counted. Add anything else you expect; dollars convert at the rate above.",
     action: /*#__PURE__*/React.createElement(Button, {
       variant: "primary",
       icon: ICONS.plus,
@@ -873,8 +873,9 @@ function ForecastScreen() {
     },
     danger: true
   })))))))), /*#__PURE__*/React.createElement(Panel, {
-    title: `Upcoming obligations · next 60 days · ${computed.upcoming.length}`
-  }, computed.upcoming.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
+    title: `Bills to pay · next 60 days · ${computed.upcoming.length}`,
+    action: computed.upcoming.length > 20 && React.createElement(Button, { size: "sm", onClick: () => setAllBills(!allBills) }, allBills ? "Show fewer" : "Show all")
+  }, lateBills > 0 && React.createElement("div", { className: "lx-note", style: { margin: 14 } }, fmtMoney(lateBills) + " of this is late, so the forecast takes it out today."), computed.upcoming.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
     title: "Nothing upcoming",
     body: "No active debts or recurring bills in the next 60 days.",
     padding: 30
@@ -909,7 +910,7 @@ function ForecastScreen() {
       pad: "8px 14px",
       align: "right"
     })
-  }, "Amount"))), /*#__PURE__*/React.createElement("tbody", null, computed.upcoming.slice(0, 20).map(u => /*#__PURE__*/React.createElement("tr", {
+  }, "Amount"))), /*#__PURE__*/React.createElement("tbody", null, (allBills ? computed.upcoming : computed.upcoming.slice(0, 20)).map(u => /*#__PURE__*/React.createElement("tr", {
     key: u.id,
     style: {
       borderTop: "1px solid var(--border)"
@@ -920,7 +921,7 @@ function ForecastScreen() {
       mono: true,
       color: "var(--muted)"
     })
-  }, fmtDate(u.date)), /*#__PURE__*/React.createElement("td", {
+  }, fmtDate(u.date), u.late && React.createElement("span", { style: { color: "var(--down)", fontWeight: 600 } }, " late")), /*#__PURE__*/React.createElement("td", {
     style: cellStyle({
       pad: "10px 14px",
       weight: 600
@@ -1089,6 +1090,10 @@ function generateInsights(state, computed) {
   const out = [];
   const H = computed.health;
 
+  // Late bills come first
+  const late = computed.upcoming.filter(u => u.late), lateSum = late.reduce((s, u) => s + u.amount, 0);
+  if (late.length) out.push({ kind: "warn", title: late.length === 1 ? "1 bill is late" : late.length + " bills are late", body: `${late.slice(0, 3).map(u => u.label).join(", ")}${late.length > 3 ? " and " + (late.length - 3) + " more" : ""}. Pay them, or mark them paid on Payments if you already did.`, value: fmtMoney(lateSum) });
+
   // DTI warning
   if (H && H.dti != null && H.dti > 0.36) {
     out.push({
@@ -1097,7 +1102,7 @@ function generateInsights(state, computed) {
       body: `Loan payments are ${fmtPct(H.dti, 1)} of this month's income. Banks usually treat 36% as the limit. Avoid new loans and aim to finish one.`,
       value: fmtPct(H.dti, 1)
     });
-  } else if (H && computed.monthIncome) {
+  } else if (H && H.dti != null && computed.monthlyDebtObligation > 0) {
     out.push({
       kind: "praise",
       title: "Loan payments are under control",
@@ -1144,6 +1149,12 @@ function generateInsights(state, computed) {
         kind: "suggest",
         title: "Savings rate is thin",
         body: `Saving ${fmtPct(H.savingsRate, 1)} this month. Aim for ≥ 20% — set aside a fixed amount on the 1st before spending.`
+      });
+    } else if ((H.savingsRate ?? 0) >= 0.2 && computed.billsLeft > 0.8 * computed.monthIncome - computed.monthExpense) {
+      out.push({
+        kind: "suggest",
+        title: "Bills are still to come",
+        body: `You've kept ${fmtMoney(computed.net)} so far this month, but ${fmtMoney(computed.billsLeft)} in bills is still unpaid. Hold on to it until those are done.`
       });
     } else if ((H.savingsRate ?? 0) >= 0.2) {
       out.push({

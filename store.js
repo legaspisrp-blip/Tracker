@@ -403,8 +403,10 @@ function computeStats(state, options) {
   const upcoming = buildUpcoming(state, now);
   // Pay and bills still to come this month count too, so the score isn't thrown
   // off before the first payday is logged.
-  const monthKey = dateISO(now).slice(0, 7), plannedIncome = Money.periodsFor(state, monthKey + "-01", dateISO(new Date(year, month + 1, 0))).reduce((s, p) => s + (p.received ? 0 : p.amount), 0);
-  const plannedBills = Money.billsFor(state, monthKey, dateISO(new Date())).reduce((s, b) => s + (b.skipped || b.paid ? 0 : b.amount), 0);
+  // Before the start date, the first month tracked stands in for this one.
+  const todayKey = dateISO(now), monthKey = Money.logDate(state, todayKey).slice(0, 7), ahead = monthKey > todayKey.slice(0, 7), monthEnd = Money.addDays(Money.shiftMonth(monthKey, 1) + "-01", -1);
+  const plannedIncome = Money.periodsFor(state, monthKey + "-01", monthEnd).reduce((s, p) => s + (p.received ? (ahead ? p.actual || 0 : 0) : p.amount), 0);
+  const plannedBills = Money.sum(Money.openBills(state, todayKey, monthEnd), b => b.amount);
   const health = computeHealth({ monthIncome, monthExpense, incomeBase: monthIncome + plannedIncome, monthlyNeed: Math.max(dailyBurn * 30, monthExpense + plannedBills), monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate });
   return {
     now, year, month, cashOnHand, savingsOutside, monthIncome, monthExpense, net, savingsRate,
@@ -412,7 +414,7 @@ function computeStats(state, options) {
     activeDebts, monthlyDebtObligation, remainingPrincipal, totalPrincipal, paidPrincipal, debtPaidPct,
     totalCreditLimit, totalCreditUsed, creditUtilization,
     byCategory: byCategorySorted, budgetStats, dailyBurn, survivalDays, runway, daysInMonth, dayOfMonth,
-    upcoming, health,
+    upcoming, health, billsLeft: plannedBills,
     transactionsThisMonth: thisMonthTxs, transactionsLastMonth: lastMonthTxs,
     isEmpty: state.transactions.length === 0 && state.debts.length === 0 && state.creditAccounts.length === 0 && state.cashAccounts.length === 0 && state.incomeSources.length === 0
   };
@@ -431,8 +433,7 @@ function cashRunway(state, today, cash) {
   const span = Math.min(30, Math.max(14, Math.round((Date.parse(today) - Date.parse(first)) / 864e5) + 1));
   const daily = sumKind(cashSpend.filter(t => t.date >= from && !(t.plannedExpenseId || t.debtId || t.creditId || t.recurringId)), "expense") / span;
   const end = Money.addDays(today, RUNWAY_MAX), due = {};
-  for (let m = today.slice(0, 7); m <= end.slice(0, 7); m = Money.shiftMonth(m, 1))
-    for (const b of Money.billsFor(state, m, today)) if (!b.paid && !b.skipped && b.amount > 0) { const d = b.dueDate < today ? today : b.dueDate; (due[d] = due[d] || []).push(b); }
+  for (const b of Money.openBills(state, today, end)) (due[b.on] = due[b.on] || []).push(b);
   if (!daily && !Object.keys(due).length) return null;
   let left = cash;
   for (let i = 0, d = today; i < RUNWAY_MAX; i++, d = Money.addDays(d, 1)) {
@@ -444,15 +445,8 @@ function cashRunway(state, today, cash) {
 }
 // Same bill list as the Payments screen, so paid, skipped and moved bills agree.
 function buildUpcoming(state, now) {
-  const today = dateISO(now), end = Money.addDays(today, 59), items = [];
-  const daysOut = date => Math.round((Date.parse(date) - Date.parse(today)) / 864e5);
-  for (let m = today.slice(0, 7); m <= end.slice(0, 7); m = Money.shiftMonth(m, 1)) {
-    for (const b of Money.billsFor(state, m, today)) {
-      if (b.paid || b.skipped || b.dueDate < today || b.dueDate > end) continue;
-      items.push({ id: b.id, date: b.dueDate, label: b.name, amount: b.amount, kind: b.type === "debt" ? "debt" : b.type === "cred" ? "credit" : "expense", categoryId: b.categoryId, refId: b.refId, daysOut: daysOut(b.dueDate) });
-    }
-  }
-  return items.sort((x, y) => x.date.localeCompare(y.date));
+  const today = dateISO(now);
+  return Money.openBills(state, today, Money.addDays(today, 59)).map(b => ({ id: b.id, date: b.dueDate, on: b.on, late: b.late, label: b.name, amount: b.amount, kind: b.type === "debt" ? "debt" : b.type === "cred" ? "credit" : "expense", categoryId: b.categoryId, refId: b.refId, daysOut: Math.round((Date.parse(b.dueDate) - Date.parse(today)) / 864e5) }));
 }
 function computeHealth({ monthIncome, monthExpense, incomeBase, monthlyNeed, monthlyDebtObligation, cashOnHand, dailyBurn, creditUtilization, savingsRate }) {
   if (!monthIncome && !monthExpense && !cashOnHand) return null;

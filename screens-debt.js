@@ -351,10 +351,14 @@ function DebtScreen() {
 
   // ---- Payoff calculator ----
   const [extra, setExtra] = useState(0);
-  const monthlyBase = computed.monthlyDebtObligation;
-  const totalRem = computed.remainingPrincipal;
-  const baseMonths = monthlyBase ? Math.ceil(totalRem / monthlyBase) : 0;
-  const accelMonths = monthlyBase + extra ? Math.ceil(totalRem / (monthlyBase + Number(extra))) : 0;
+  // Each loan runs at its own pace, as on Payments; the last to finish decides.
+  // Extra money goes to the first loan in the order above, then the next.
+  function monthsToZero(more) {
+    const l = sorted.map(d => ({ left: remainingFor(d), step: Money.debtStep(d) })).filter(d => d.left > 0 && d.step > 0);
+    let n = 0; for (; n < 600 && l.some(d => d.left > 0.005); n++) { let x = +more || 0; for (const d of l) d.left = Math.max(0, d.left - d.step); for (const d of l) { const y = Math.min(x, d.left); d.left -= y; x -= y; } }
+    return n;
+  }
+  const baseMonths = monthsToZero(0), accelMonths = monthsToZero(extra);
   const monthsSaved = baseMonths - accelMonths;
   const avgRate = active.length ? active.reduce((s, d) => s + (d.interestRate || 0), 0) / active.length : 0;
   const interestSaved = Math.round(extra * monthsSaved * (avgRate / 100));
@@ -428,7 +432,7 @@ function DebtScreen() {
   }, /*#__PURE__*/React.createElement(KPI, {
     label: "Monthly obligation",
     value: fmtMoney(computed.monthlyDebtObligation),
-    sub: computed.monthIncome ? fmtPct(computed.monthlyDebtObligation / computed.monthIncome, 1) + " of income" : "—"
+    sub: computed.health && computed.health.dti != null ? fmtPct(computed.health.dti, 1) + " of this month's pay" : "—"
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       background: "var(--panel)"
@@ -826,7 +830,7 @@ function DebtScreen() {
       color: "var(--faint)",
       marginTop: 4
     }
-  }, "Math: remaining principal \xF7 (monthly + extra). Interest est. assumes flat avg of debt rates (", avgRate.toFixed(2), "%/mo).")))), /*#__PURE__*/React.createElement(Panel, {
+  }, "Each loan is paid at its own monthly amount. Extra goes to the first loan in your chosen order. Interest is a rough estimate from the average rate (", avgRate.toFixed(2), "%/mo).")))), /*#__PURE__*/React.createElement(Panel, {
     title: "Strategy"
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -1334,7 +1338,7 @@ function futureMonth(monthsAhead) {
   if (!monthsAhead) return "—";
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const d = new Date();
-  const target = new Date(d.getFullYear(), d.getMonth() + monthsAhead);
+  const target = new Date(d.getFullYear(), d.getMonth() + monthsAhead - 1); // this month's payment counts
   return `${months[target.getMonth()]} ${target.getFullYear()}`;
 }
 Object.assign(window, {

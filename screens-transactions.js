@@ -266,6 +266,7 @@ function TransactionsTable({
       overflowX: "auto"
     }
   }, /*#__PURE__*/React.createElement("table", {
+    className: "tx-t" + (showAccount ? "" : " na"),
     style: {
       width: "100%",
       borderCollapse: "collapse",

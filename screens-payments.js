@@ -90,6 +90,7 @@
 
     const [pace, setPace] = useState({}), late = live.some(b => !b.paid && b.dueDate < today), done = total > 0 && paid >= total;
     const [keep, setKeep] = useState(null);
+    const past = useMemo(() => M.openBills(state, today, M.addDays(month + "-01", -1)).filter(b => b.late), [state, today, month]);
     const toggle = (b, el) => {
       if (!b.paid) return setKeep({ bill: b, el });
       actions.unpayBill(b.id); toast(b.name + " back to unpaid.");
@@ -124,6 +125,7 @@
     };
 
     return h("div", { className: "lx" },
+      past.length > 0 && h("div", { className: "lx-note bad lx-row lx-wrap", role: "status" }, h("span", { className: "lx-grow" }, fmtMoney(M.sum(past, b => b.amount)) + " in " + past.length + (past.length === 1 ? " bill" : " bills") + " from earlier is still unpaid."), h(Button, { size: "sm", onClick: () => setMonth(past[0].dueDate.slice(0, 7)) }, "Open " + monthLabel(past[0].dueDate.slice(0, 7)))),
       h("section", { className: "lx-card lx-pad" },
         h("div", { className: "lx-row lx-wrap", style: { justifyContent: "space-between", alignItems: "flex-end" } },
           h("div", { className: "lx-row", style: { gap: 20 } }, h(Wallet, { size: 118, mood: late ? "worried" : "happy" }), h("div", null, h("div", { className: "lx-small lx-muted" }, done ? "All paid" : "Left to pay"), h("div", { className: "lx-big" }, h(Roll, { value: total - paid })), h("div", { className: "lx-small lx-muted lx-num" }, fmtMoney(paid) + " paid of " + fmtMoney(total)), paidBills.length > 0 && h("div", { className: "lx-small lx-muted" }, "Receipts saved for " + paidBills.filter(b => receiptsFor(state, b.id).length).length + " of " + paidBills.length + " paid bills"))),

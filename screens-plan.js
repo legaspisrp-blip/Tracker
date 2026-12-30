@@ -606,7 +606,9 @@ function RecurringScreen() {
   const [showAdd, setShowAdd] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null);
   const monthlyTotal = state.recurring.filter(r => r.kind === "expense" && r.frequency === "monthly").reduce((s, r) => s + r.amount, 0);
-  const monthlyIncomeTotal = state.recurring.filter(r => r.kind === "income" && r.frequency === "monthly").reduce((s, r) => s + r.amount, 0);
+  const payMonth = Money.logDate(state, todayISO()).slice(0, 7), payIn = Money.periodsFor(state, payMonth + "-01", Money.addDays(Money.shiftMonth(payMonth, 1) + "-01", -1)).reduce((s, p) => s + p.amount, 0);
+  const monthlyIncomeTotal = payIn + state.recurring.filter(r => r.kind === "income" && r.frequency === "monthly").reduce((s, r) => s + r.amount, 0);
+  const lastPaid = r => (state.plannedExpenses || []).filter(e => e.recurringId === r.id && e.status === "completed").map(e => (state.transactions.find(t => t.plannedExpenseId === e.id) || {}).date || e.dueDate).sort().pop();
   if (state.recurring.length === 0) {
     return /*#__PURE__*/React.createElement("div", {
       style: {
@@ -615,7 +617,7 @@ function RecurringScreen() {
     }, /*#__PURE__*/React.createElement(Panel, null, /*#__PURE__*/React.createElement(Empty, {
       icon: ICONS.subscriptions,
       title: "No recurring rules yet",
-      body: "Set up rules for monthly bills, subscriptions, allowances, or recurring income. They'll auto-generate transactions on their due day.",
+      body: "Set up rules for monthly bills, subscriptions, allowances, or recurring income. They show up on Payments every month.",
       action: /*#__PURE__*/React.createElement(Button, {
         variant: "primary",
         icon: ICONS.plus,
@@ -660,6 +662,7 @@ function RecurringScreen() {
   }, /*#__PURE__*/React.createElement(KPI, {
     label: "Monthly inflow",
     value: fmtMoney(monthlyIncomeTotal),
+    sub: payIn ? "with " + monthLabel(payMonth).split(" ")[0] + " paydays" : "",
     color: "var(--up)"
   })), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -675,6 +678,7 @@ function RecurringScreen() {
     }
   }, /*#__PURE__*/React.createElement(KPI, {
     label: "Net monthly",
+    sub: state.debts.some(d => d.status === "active") ? "before loans" : "",
     value: fmtMoney(monthlyIncomeTotal - monthlyTotal),
     color: monthlyIncomeTotal - monthlyTotal >= 0 ? "var(--up)" : "var(--down)"
   }))), /*#__PURE__*/React.createElement(Panel, {
@@ -724,7 +728,7 @@ function RecurringScreen() {
     style: cellStyle({
       pad: "8px 14px"
     })
-  }, "Last run"), /*#__PURE__*/React.createElement("th", {
+  }, "Last paid"), /*#__PURE__*/React.createElement("th", {
     style: cellStyle({
       pad: "8px 14px",
       align: "right"
@@ -785,7 +789,7 @@ function RecurringScreen() {
         mono: true,
         color: "var(--muted)"
       })
-    }, r.lastGenerated ? fmtDate(r.lastGenerated) : "—"), /*#__PURE__*/React.createElement("td", {
+    }, (d => d ? fmtDate(d) : "—")(lastPaid(r))), /*#__PURE__*/React.createElement("td", {
       style: cellStyle({
         pad: "10px 14px",
         align: "right"

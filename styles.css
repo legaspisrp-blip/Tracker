@@ -226,3 +226,10 @@
 .inv-f { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .inv-f.locked input, .inv-f.locked select, .inv-f.locked textarea { cursor: default; opacity: .75; }
 .over-all { display: contents; }
+/* Ledgers on a phone: date, name and amount fit without scrolling. Category and
+   account are in the entry itself. */
+@media (max-width: 640px) {
+  .tx-t th:nth-child(3), .tx-t td:nth-child(3), .tx-t:not(.na) th:nth-child(4), .tx-t:not(.na) td:nth-child(4) { display: none; }
+  .tx-t th, .tx-t td { padding-left: 7px !important; padding-right: 7px !important; }
+  .p-hd > div { flex-wrap: wrap; }
+}
