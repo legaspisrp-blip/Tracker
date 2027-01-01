@@ -129,63 +129,6 @@ function ExpectedIncomeEditor({ item, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// Add/Edit Planned Expense Modal
-// ---------------------------------------------------------------------------
-function PlannedExpenseEditor({ item, onClose }) {
-  const { state, actions } = useStore();
-  const toast = useToast();
-  const editing = !!item;
-  const [form, setForm] = useState(item || {
-    particular: "", amount: "", dueDate: todayISO(), categoryId: "", note: ""
-  });
-  const setField = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const cats = state.categories.filter(c => c.kind === "expense");
-
-  const onSave = () => {
-    if (!form.particular || !+form.amount) { toast("Fill particular and amount.", "error"); return; }
-    const payload = { ...form, amount: Number(form.amount), status: form.status || "pending" };
-    if (editing) { actions.updatePlannedExpense(item.id, payload); toast("Updated.", "success"); }
-    else { actions.addPlannedExpense(payload); toast("Planned expense added.", "success"); }
-    onClose();
-  };
-
-  return React.createElement(Modal, {
-    open: true, onClose,
-    title: editing ? "Edit planned expense" : "Add planned expense",
-    width: 480,
-    footer: React.createElement(React.Fragment, null,
-      editing && React.createElement(Button, { danger: true, onClick: () => { actions.deletePlannedExpense(item.id); toast("Deleted.", "success"); onClose(); }, style: { marginRight: "auto" }, icon: ICONS.trash }, "Delete"),
-      React.createElement(Button, { variant: "ghost", onClick: onClose }, "Cancel"),
-      React.createElement(Button, { variant: "primary", onClick: onSave }, editing ? "Save changes" : "Add")
-    )
-  },
-    React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
-      React.createElement(Field, { label: "Particular", required: true },
-        React.createElement(Input, { value: form.particular, onChange: v => setField("particular", v), placeholder: "e.g. Internet bill \xb7 Rent" })
-      ),
-      React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } },
-        React.createElement(Field, { label: "Planned amount (\u20B1)", required: true },
-          React.createElement(Input, { type: "number", mono: true, step: "0.01", min: "0", value: form.amount, onChange: v => setField("amount", v) })
-        ),
-        React.createElement(Field, { label: "Due date" },
-          React.createElement(Input, { type: "date", value: form.dueDate, onChange: v => setField("dueDate", v) })
-        )
-      ),
-      React.createElement(Field, { label: "Category" },
-        React.createElement(Select, {
-          value: form.categoryId,
-          onChange: v => setField("categoryId", v),
-          options: [{ value: "", label: "\u2014 Uncategorized \u2014" }, ...cats.map(c => ({ value: c.id, label: c.name }))]
-        })
-      ),
-      React.createElement(Field, { label: "Note" },
-        React.createElement(Textarea, { value: form.note || "", onChange: v => setField("note", v), placeholder: "Optional details\u2026", rows: 2 })
-      )
-    )
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Status chip helper
 // ---------------------------------------------------------------------------
 function statusChip(status, dueDate) {
@@ -234,6 +177,7 @@ function ExpectedScreen() {
     return da.localeCompare(db);
   });
 
+  const editBill = editExpense ? (bills.find(b => b.id === editExpense) || {}).bill || null : null;
   const tabs = [
     { id: "income", label: "Expected income", count: incomes.length },
     { id: "expenses", label: "Planned expenses", count: expenses.length }
@@ -364,8 +308,8 @@ function ExpectedScreen() {
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px" }) }, e.bill.got ? React.createElement(Chip, { tone: "warn" }, fmtMoney(e.bill.left) + " left") : statusChip(e.status, e.dueDate)),
                     React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right" }) },
                       React.createElement("div", { style: { display: "flex", gap: 4, justifyContent: "flex-end" } },
-                        e.status !== "completed" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => setPayB(e.bill) }, e.bill.got ? "Pay the rest" : "Mark paid"),
-                        !e.auto && !e.bill.got && React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditExpense((state.plannedExpenses || []).find(x => x.id === e.id)), title: "Edit" })
+                        e.status !== "completed" && React.createElement(Button, { size: "sm", variant: "primary", onClick: () => setPayB({ bill: e.bill }) }, e.bill.got ? "Pay the rest" : "Mark paid"),
+                        React.createElement(IconBtn, { icon: ICONS.edit, onClick: () => setEditExpense(e.id), title: "Edit " + e.particular })
                       )
                     )
                   );
@@ -376,9 +320,9 @@ function ExpectedScreen() {
     ),
 
     // Modals
-    got && React.createElement(ReceiveModal, { pay: got, onClose: () => setGot(null) }), payB && React.createElement(PayModal, { bill: payB, onPay: o => actions.payBill(payB, o), onClose: () => setPayB(null) }),
+    got && React.createElement(ReceiveModal, { pay: got, onClose: () => setGot(null) }), payB && React.createElement(PayModal, { bill: payB.bill, start: payB.start, onPay: o => actions.payBill(payB.bill, o), onClose: () => setPayB(null) }),
     (showIncomeForm || editIncome) && React.createElement(ExpectedIncomeEditor, { item: editIncome, onClose: () => { setShowIncomeForm(false); setEditIncome(null); } }),
-    (showExpenseForm || editExpense) && React.createElement(PlannedExpenseEditor, { item: editExpense, onClose: () => { setShowExpenseForm(false); setEditExpense(null); } }),
+    (showExpenseForm || editBill) && React.createElement(BillModal, { key: editExpense || "new", bill: editBill, month, once: true, onAdded: setMonth, onKeep: (bill, start) => setPayB({ bill, start }), onClose: () => { setShowExpenseForm(false); setEditExpense(null); } }),
     realizeItem && React.createElement(RealizeIncomeModal, { item: realizeItem, onClose: () => setRealizeItem(null) }),
   );
 }
@@ -386,6 +330,5 @@ function ExpectedScreen() {
 Object.assign(window, {
   ExpectedScreen,
   ExpectedIncomeEditor,
-  PlannedExpenseEditor,
   RealizeIncomeModal
 });

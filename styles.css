@@ -248,3 +248,8 @@
 .tr-l.sum { font-weight: 700; }
 .tr-n { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 @media (max-width: 640px) { .pl-row { flex-wrap: nowrap; } .pl-d { width: 52px; } .tr-b { width: 100%; } .tr-b > * { flex: 1; } }
+
+/* Savings under a paycheck (pay-savings.js) */
+.ps-row { background: color-mix(in srgb, var(--in) 5%, var(--panel)); }
+.ps-add { border-top: 1px solid var(--border); padding: 6px 14px; }
+.ps-add .lx-linkbtn { color: var(--accent); font-weight: 600; font-size: 13px; min-height: 28px; }

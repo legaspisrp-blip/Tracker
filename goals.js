@@ -48,18 +48,18 @@
       if (f.kind === "move" && (!to || to === place)) return toast("Say which place it moved to.", "error");
       const short = !waiting && after.find(x => x[2] < 0 && x[2] < x[1]);
       if (short) return toast(short[0].name + " only has " + fmtMoney(short[1], { dec: 2 }) + ". Update its balance on Cash Checker, or pick another account.", "error");
-      actions.saveSaving({ id: f.id || "sav_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), goalId: goal.id, kind: f.kind, date: f.date, amount, place, to, accountId: source || null, already: f.kind === "move" && !!f.already, ...(waiting ? {} : { acct }), note: clean(f.note), addedAt: f.addedAt || Date.now(), ...(old && old.txId && f.kind === "in" ? { txId: old.txId } : {}) });
+      actions.saveSaving({ id: f.id || (f.planKey ? "sav_" + f.planKey.replace("|", "_") : "") || "sav_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), goalId: goal.id, kind: f.kind, date: f.date, amount, place, to, accountId: source || null, already: f.kind === "move" && !!f.already, ...(waiting ? {} : { acct }), note: clean(f.note), addedAt: f.addedAt || Date.now(), ...(old && old.txId && f.kind === "in" ? { txId: old.txId } : {}), ...(f.planKey && f.kind === "in" ? { planKey: f.planKey } : {}) });
       if (f.kind === "in" && !old) walletCheer();
       toast(old ? "Entry saved." : f.kind === "in" ? "Added " + fmtMoney(amount) + " to " + goal.name + "." : f.kind === "out" ? "Took " + fmtMoney(amount) + " out of " + goal.name + "." : "Moved " + fmtMoney(amount) + " to " + to + ".", "success"); onClose();
     };
     const options = [...accounts.map(a => ({ value: a.name, label: a.name + ", " + fmtMoney(a.balance) })), ...others.map(o => ({ value: o, label: o })), { value: OTHER, label: "Somewhere else" }];
     const picker = (label, k) => h(F, null, h(Field, { label }, h(Select, { value: target(k) === OTHER ? OTHER : same(target(k)), onChange: set(k), options })), target(k) === OTHER && h(Field, { label: "Name of the place" }, h(Input, { value: typed, onChange: setTyped, placeholder: "Cash at home" })));
     const funds = (label, none) => h(Field, { label }, h(Select, { value: source, onChange: set("accountId"), options: [{ value: NEW, label: none }, ...accounts.map(a => ({ value: a.id, label: a.name + ", " + fmtMoney(a.balance) }))] }));
-    return h(Modal, { open: true, onClose, width: 520, title: old ? "Edit entry" : "Log savings", footer: h(F, null, h(Button, { variant: "ghost", onClick: onClose }, "Cancel"), h(Button, { variant: "primary", onClick: save }, old ? "Save entry" : f.kind === "in" ? "Add money" : f.kind === "out" ? "Take out" : "Move money")) },
+    return h(Modal, { open: true, onClose, width: 520, title: old ? "Edit entry" : f.planKey ? "Save for " + goal.name : "Log savings", footer: h(F, null, h(Button, { variant: "ghost", onClick: onClose }, "Cancel"), h(Button, { variant: "primary", onClick: save }, old ? "Save entry" : f.kind === "in" ? "Add money" : f.kind === "out" ? "Take out" : "Move money")) },
       h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
-        h("div", { className: "seg", style: { alignSelf: "flex-start" } }, [["in", "Add"], ["out", "Take out"], ["move", "Move"]].map(x => h("button", { key: x[0], type: "button", "aria-pressed": f.kind === x[0], onClick: () => set("kind")(x[0]) }, x[1]))),
+        !(f.planKey && !old) && h("div", { className: "seg", style: { alignSelf: "flex-start" } }, [["in", "Add"], ["out", "Take out"], ["move", "Move"]].map(x => h("button", { key: x[0], type: "button", "aria-pressed": f.kind === x[0], onClick: () => set("kind")(x[0]) }, x[1]))),
         h("div", { className: "lx-form" },
-          h(Field, { label: "Goal" }, h(Select, { value: goal.id, onChange: set("goalId"), options: state.goals.map(g => ({ value: g.id, label: g.name })) })),
+          !(f.planKey && !old) && h(Field, { label: "Goal" }, h(Select, { value: goal.id, onChange: set("goalId"), options: state.goals.map(g => ({ value: g.id, label: g.name })) })),
           h(Field, { label: "Date" }, h(Input, { type: "date", value: f.date, onChange: set("date") })),
           h(Field, { label: "Amount (₱)" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: set("amount"), autoFocus: true })),
           f.kind === "in" && funds("Money comes from", "New money, not from an account"),
@@ -114,5 +114,5 @@
         body: !del ? "" : del.goal ? del.goal.name + " and its savings log are removed. Account balances stay as they are." : effect(del.entry) ? "This also undoes its change to your account balances. The goal's total goes " + (effect(del.entry) > 0 ? "down" : "up") + " by " + fmtMoney(del.entry.amount) + "." : "The money goes back to " + (del.entry.place || "having no place recorded") + ".",
         onConfirm: () => { if (del.goal) { actions.deleteGoal(del.goal.id); if (goal === del.goal.id) setGoal(""); toast("Goal deleted.", "success"); } else { actions.deleteSaving(del.entry.id); toast("Entry deleted.", "success"); } } }));
   }
-  Object.assign(window, { GoalsScreen });
+  Object.assign(window, { GoalsScreen, SavingEntryModal: EntryModal });
 })();

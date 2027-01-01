@@ -170,7 +170,8 @@
       add("cred", c, "creditId", c.name + " · min pay", min, c.dueDay, { categoryId: "cat-debt", creditId: c.id });
     }
     for (const pe of planned) {
-      if (used.has(pe.id) || pe.recurringId || pe.debtId || pe.creditId) continue;
+      // A paid bill stays on its month after its monthly rule, loan or card is gone.
+      if (used.has(pe.id) || (pe.recurringId || pe.debtId || pe.creditId) && pe.status !== "completed") continue;
       const { got, full } = partOf(pe), paid = pe.status === "completed" || full;
       rows.push(owing({
         got: paid ? 0 : got, id: pe.id, type: "once", refId: null, name: pe.particular, amount: pe.amount || 0, dueDate: pe.dueDate,
@@ -202,7 +203,7 @@
       const mine = bills.filter(b => (Number(b.dueDate.slice(8)) < 15 ? 1 : 2) === half);
       const envelopes = sources.map(s => {
         const ps = here.filter(p => p.source.id === s.id), bs = mine.filter(b => b.fundedBy === s.id);
-        const e = makeEnvelope(s.id, s, ps, bs); if (ps.length) return e;
+        const e = makeEnvelope(s.id, s, ps, bs, savingsFor(state, s.id, half, month, ps.length > 0)); if (ps.length) return e;
         // Say why this client has no paycheck here, and what was left out.
         const out = every.filter(p => p.source.id === s.id && payHalf(p) === slot && (p.removed || starts && p.payDate < T)).pop();
         const next = pays.find(p => p.source.id === s.id && payHalf(p) > slot);
@@ -212,16 +213,31 @@
       if (loose.length) envelopes.push(makeEnvelope("none", null, [], loose));
       return {
         half, from: starts ? T : from, to, envelopes, bills: mine,
-        expected: sum(envelopes, e => e.expected), assigned: sum(envelopes, e => e.assigned),
+        expected: sum(envelopes, e => e.expected), assigned: sum(envelopes, e => e.assigned), aside: sum(envelopes, e => e.aside),
         paid: sum(mine, b => b.paid ? b.actual : b.got)
       };
     });
   }
-  function makeEnvelope(id, source, pays, bills) {
+  // Savings set aside from one client's paycheck (pay-savings.js).
+  const savingPlanId = (sourceId, half, goalId) => "sp_" + sourceId + "_" + half + "_" + goalId;
+  function savingAmount(p, month) {
+    if (!p) return 0;
+    if (p.only && p.only[month] != null) return p.only[month];
+    const k = Object.keys(p.rates || {}).filter(m => m <= month).sort().pop();
+    return k ? p.rates[k] : 0;
+  }
+  function savingsFor(state, sourceId, half, month, paid) {
+    return (state.goals || []).map(goal => {
+      const id = savingPlanId(sourceId, half, goal.id), key = id + "|" + month, p = (state.savingPlans || []).find(x => x.id === id);
+      return { key, goal, amount: savingAmount(p, month), entry: (state.savingsLog || []).find(e => e.planKey === key && e.kind === "in") || null };
+    }).filter(x => x.entry || paid && x.amount > 0);
+  }
+  function makeEnvelope(id, source, pays, bills, savings) {
     const expected = r2(sum(pays, p => p.received ? p.actual : p.amount));
     const assigned = r2(sum(bills, b => b.skipped ? 0 : b.paid ? b.actual : b.amount));
+    const aside = r2(sum(savings || [], x => x.entry ? x.entry.amount : x.amount));
     return {
-      id, source, pays, bills, expected, assigned, free: r2(expected - assigned),
+      id, source, pays, bills, savings: savings || [], expected, assigned, aside, free: r2(expected - assigned - aside),
       received: r2(sum(pays, p => p.received ? p.actual : 0)), paid: r2(sum(bills, b => b.paid ? b.actual : b.got))
     };
   }
@@ -487,7 +503,7 @@
     rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
-    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, billId, debtRemaining, debtMonths, debtStep, debtDue, debtPayoff,
+    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, savingsFor, savingAmount, savingPlanId, billId, debtRemaining, debtMonths, debtStep, debtDue, debtPayoff,
     PH_TAX, graduatedTax, incomeTax, taxTotal, taxYear, REMINDER_DEFAULTS, reminders, digestText, icsFor
   };
 })(typeof window !== "undefined" ? window : globalThis);

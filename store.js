@@ -32,7 +32,7 @@ const EMPTY_STATE = {
   cashAccounts: [], transactions: [], debts: [], creditAccounts: [],
   budgets: [], goals: [], recurring: [], expectedIncome: [],
   plannedExpenses: [],
-  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], transfers: [], reconciliations: [], timesheets: [], invoices: [],
+  incomeSources: [], payLog: {}, receipts: [], savingsLog: [], savingPlans: [], transfers: [], reconciliations: [], timesheets: [], invoices: [],
   business: { name: "", address: "", tin: "", email: "", phone: "", payTo: "", prefix: "INV-", nextNumber: 1 },
   tax: { regime: "flat8", mixed: false, years: {} },
   notifications: [], lastBackup: null, lastUpdated: 0
@@ -127,7 +127,25 @@ function reducer(state, action) {
         const n = { ...e, ...(action.add ? { acct: Money.savingDeltas(state, e) } : { acct: {}, already: e.kind === "move", accountId: at ? at.id : null }) }; accounts = shiftAccounts(accounts, n, 1); return n; });
       return { ...state, savingsLog, cashAccounts: accounts };
     }
-    case "DELETE_GOAL": return { ...state, goals: state.goals.filter(g => g.id !== action.id), savingsLog: (state.savingsLog || []).filter(e => e.goalId !== action.id) };
+    case "DELETE_GOAL": return { ...state, goals: state.goals.filter(g => g.id !== action.id), savingsLog: (state.savingsLog || []).filter(e => e.goalId !== action.id), savingPlans: (state.savingPlans || []).filter(p => p.goalId !== action.id) };
+    // Savings from a paycheck (pay-savings.js): amounts per goal, from this month on or for it alone.
+    case "PLAN_SAVINGS": {
+      let list = state.savingPlans || [];
+      for (const goalId of Object.keys(action.amounts)) {
+        const id = Money.savingPlanId(action.sourceId, action.half, goalId), old = list.find(p => p.id === id) || { id, sourceId: action.sourceId, half: action.half, goalId, rates: {}, only: {} }, n = action.amounts[goalId], m = action.month;
+        const keep = (o, f) => Object.fromEntries(Object.entries(o || {}).filter(f));
+        const next = action.every ? { ...old, rates: { ...keep(old.rates, x => x[0] < m), [m]: n }, only: keep(old.only, x => x[0] !== m) } : { ...old, only: { ...old.only, [m]: n } };
+        list = [...list.filter(p => p.id !== id), ...([...Object.values(next.rates), ...Object.values(next.only)].some(v => v > 0) ? [next] : [])];
+      }
+      return { ...state, savingPlans: list };
+    }
+    // A bill added by mistake. A monthly one stops from that month on, and the months before it stay.
+    case "REMOVE_BILL": {
+      const b = action.bill, m = b.dueDate.slice(0, 7), rule = b.type === "rec" && state.recurring.find(r => r.id === b.refId);
+      if (!rule) return { ...state, plannedExpenses: state.plannedExpenses.filter(e => e.id !== b.id) };
+      const first = m <= (rule.startMonth || (state.trackFrom || "").slice(0, 7)), left = state.plannedExpenses.filter(e => !(e.recurringId === rule.id && e.status !== "completed" && !e.part && (e.dueDate || "").slice(0, 7) >= m));
+      return { ...state, plannedExpenses: left, recurring: first ? state.recurring.filter(r => r !== rule) : state.recurring.map(r => r === rule ? { ...r, endMonth: Money.shiftMonth(m, -1) } : r) };
+    }
     case "ADD_RECURRING": return { ...state, recurring: [...state.recurring, { id: uid("rec"), lastGenerated: null, ...action.payload }] };
     case "UPDATE_RECURRING": return { ...state, recurring: state.recurring.map(r => r.id === action.id ? { ...r, ...action.patch } : r) };
     case "DELETE_RECURRING": return { ...state, recurring: state.recurring.filter(r => r.id !== action.id) };
@@ -536,6 +554,8 @@ function StoreProvider({ children }) {
     // planned expenses
     addPlannedExpense: p => dispatch({ type: "ADD_PLANNED_EXPENSE", payload: p }),
     updatePlannedExpense: (id, patch) => dispatch({ type: "UPDATE_PLANNED_EXPENSE", id, patch }),
+    removeBill: bill => dispatch({ type: "REMOVE_BILL", bill }),
+    planSavings: (sourceId, half, month, amounts, every) => dispatch({ type: "PLAN_SAVINGS", sourceId, half, month, amounts, every }),
     deletePlannedExpense: id => dispatch({ type: "DELETE_PLANNED_EXPENSE", id }),
     realizeIncome: (id, date, amount, accountId) => dispatch({ type: "REALIZE_INCOME", id, date, amount, accountId }),
     setBill: (bill, patch) => dispatch({ type: "SET_BILL", bill, patch }),

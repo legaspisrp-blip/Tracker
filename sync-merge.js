@@ -26,7 +26,7 @@
     if (out.settings) { out.settings = Object.assign({}, out.settings); delete out.settings.userRole; }
     return out;
   }
-  const LISTS = ["transactions", "cashAccounts", "debts", "creditAccounts", "recurring", "goals", "budgets", "expectedIncome", "plannedExpenses", "incomeSources", "invoices", "receipts", "savingsLog", "transfers", "reconciliations", "timesheets"];
+  const LISTS = ["transactions", "cashAccounts", "debts", "creditAccounts", "recurring", "goals", "budgets", "expectedIncome", "plannedExpenses", "incomeSources", "invoices", "receipts", "savingsLog", "savingPlans", "transfers", "reconciliations", "timesheets"];
   const isBlank = s => !s || LISTS.every(k => !(s[k] && s[k].length));
 
   function merge(base, local, remote, hasBase, key) {
