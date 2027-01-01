@@ -93,8 +93,7 @@
         if (!(opts && opts.includeBeforeStart) && s.startDate && d < s.startDate && !(l.payDate >= s.startDate) && !(carried && s.startDate <= T)) continue;
         const payDate = l.payDate || (carried ? T : base);
         if (T && payDate < T && !l.received || l.removed && !all) continue;
-        const ref = opts && opts.nominal && !l.payDate ? d : payDate;
-        if (ref < from || ref > to) continue;
+        if (payDate < from || payDate > to) continue;
         const due = l.noSend && !all ? null : nominalSend(s, d), send = due && T && due < T ? T : due, cov = coverage(s, d);
         out.push({
           key, source: s, nominal: d, payDate,
@@ -181,17 +180,17 @@
     return rows.filter(b => b.paid || !state.trackFrom || b.dueDate >= state.trackFrom).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
-  // Bills due on the 1st are paid from paydays on the 16th–end of the month
-  // before; bills due on the 15th from paydays on the 1st–15th.
+  // Each payday covers the due date nearest to it, by the day the money really
+  // arrives: the 17th to the 1st pays bills due the 1st, the 2nd to the 16th
+  // pays bills due the 15th. So clients paying on the 1st and 16th, or the 15th
+  // and month end, always have one payday in each column, weekends included.
   function cutoffWindow(month, half) {
-    if (half === 2) return [month + "-01", month + "-15"];
-    const p = shiftMonth(month, -1), q = p.split("-").map(Number);
-    return [p + "-16", p + "-" + pad(eomDay(q[0], q[1] - 1))];
+    return half === 2 ? [month + "-02", month + "-16"] : [shiftMonth(month, -1) + "-17", month + "-01"];
   }
   function budgetFor(state, month, today) {
     // In the month records start, nothing came before, so paydays on the start
     // date itself pay the bills due on the 1st.
-    const bills = billsFor(state, month, today), T = state.trackFrom, first = !!T && T === month + "-01", opts = { nominal: true, includeBeforeStart: true };
+    const bills = billsFor(state, month, today), T = state.trackFrom, first = !!T && T === month + "-01", opts = { includeBeforeStart: true };
     const sources = (state.incomeSources || []).filter(s => !s.archived);
     return [1, 2].map(half => {
       const w = cutoffWindow(month, half), early = first && half === 1;
