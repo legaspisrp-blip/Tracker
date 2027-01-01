@@ -113,7 +113,7 @@
       actions.setBill(b, { fundedBy: env.source ? env.source.id : "" });
       toast(b.name + " moved to " + (env.source ? env.source.name : "not assigned") + ".", "success");
     };
-    const envelope = (e, half) => {
+    const envelope = (e, half, span) => {
       const id = half + e.id, short = e.free < 0 && e.source, base = Math.max(e.expected, e.assigned + e.aside, 1), over_ = Math.max(0, -e.free), keptS = Math.max(0, e.aside - over_), dueS = Math.max(0, e.assigned - e.paid - (over_ - (e.aside - keptS)));
       return h("article", { key: id, className: "lx-env" + (over === id ? " over" : ""),
         onDragOver: ev => { if (drag) { ev.preventDefault(); setOver(id); } }, onDragLeave: ev => { if (!ev.currentTarget.contains(ev.relatedTarget)) setOver(null); }, onDrop: ev => { ev.preventDefault(); drop(e); } },
@@ -135,7 +135,7 @@
           !b.skipped && b.dueDate.slice(8) !== (half === 1 ? "01" : "15") && h("span", { className: "lx-small lx-muted lx-num", style: { whiteSpace: "nowrap" } }, "due " + fmtDate(b.dueDate)),
           b.paid && M.r2(b.actual) !== M.r2(b.amount) && h("span", { className: "lx-small lx-muted lx-num" }, "planned " + fmtMoney(b.amount)),
           h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.left)))),
-        e.source && (!e.quiet || e.savings.length > 0) && h(PaySavings, { env: e, half, month }));
+        e.source && (!e.quiet || e.savings.length > 0) && h(PaySavings, { env: e, half, month, from: span.from, to: span.to }));
     };
 
     return h("div", { className: "lx" },
@@ -149,7 +149,7 @@
         : h("div", { className: "lx-split" },
           h("div", { className: "lx-two" }, halves.map(x => h("div", { key: x.half, style: { display: "flex", flexDirection: "column", gap: 10 } },
             h("div", null, h("h2", { className: "lx-h" }, "Due the " + (x.half === 1 ? "1st" : "15th")), h("div", { className: "lx-small lx-muted" }, (x.from === x.to ? "From paydays on " + fmtDate(x.from) : "From paydays " + fmtDate(x.from) + " – " + fmtDate(x.to)) + " · ", h("span", { style: { color: x.expected < x.assigned + x.aside ? "var(--down)" : "inherit" } }, fmtMoney(x.expected - x.assigned - x.aside) + (x.aside ? " free after savings" : " left over")))),
-            x.envelopes.map(e => envelope(e, x.half))))),
+            x.envelopes.map(e => envelope(e, x.half, x))))),
           h("section", { className: "lx-card" },
             h("div", { className: "lx-pad", style: { borderBottom: "1px solid var(--border)" } }, h("h2", { className: "lx-h" }, "Loan payoff"), h("div", { className: "lx-small lx-muted" }, "Slide to pay more each month and see when it ends.")),
             loans.length > 0 && h("div", { className: "lx-pad" }, h(DebtCurve, { debts: loans, pace, height: 170, from: M.logDate(state, today) })),

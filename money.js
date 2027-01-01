@@ -229,13 +229,14 @@
   function savingsFor(state, sourceId, half, month, paid) {
     return (state.goals || []).map(goal => {
       const id = savingPlanId(sourceId, half, goal.id), key = id + "|" + month, p = (state.savingPlans || []).find(x => x.id === id);
-      return { key, goal, amount: savingAmount(p, month), entry: (state.savingsLog || []).find(e => e.planKey === key && e.kind === "in") || null };
-    }).filter(x => x.entry || paid && x.amount > 0);
+      const amount = savingAmount(p, month), entries = (state.savingsLog || []).filter(e => e.planKey === key && e.goalId === goal.id && e.kind === "in"), saved = r2(sum(entries, e => e.amount));
+      return { key, goal, amount, entries, saved, left: r2(Math.max(0, amount - saved)), done: entries.length > 0 && saved >= amount - 0.005 };
+    }).filter(x => x.entries.length || paid && x.amount > 0);
   }
   function makeEnvelope(id, source, pays, bills, savings) {
     const expected = r2(sum(pays, p => p.received ? p.actual : p.amount));
     const assigned = r2(sum(bills, b => b.skipped ? 0 : b.paid ? b.actual : b.amount));
-    const aside = r2(sum(savings || [], x => x.entry ? x.entry.amount : x.amount));
+    const aside = r2(sum(savings || [], x => Math.max(x.amount, x.saved)));
     return {
       id, source, pays, bills, savings: savings || [], expected, assigned, aside, free: r2(expected - assigned - aside),
       received: r2(sum(pays, p => p.received ? p.actual : 0)), paid: r2(sum(bills, b => b.paid ? b.actual : b.got))

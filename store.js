@@ -139,6 +139,8 @@ function reducer(state, action) {
       }
       return { ...state, savingPlans: list };
     }
+    // Entries already in the savings log that came from a paycheck: { entryId: planKey or null }.
+    case "MATCH_SAVINGS": return { ...state, savingsLog: (state.savingsLog || []).map(e => e.id in action.links ? { ...e, planKey: action.links[e.id] || null, matched: !!action.links[e.id] } : e) };
     // A bill added by mistake. A monthly one stops from that month on, and the months before it stay.
     case "REMOVE_BILL": {
       const b = action.bill, m = b.dueDate.slice(0, 7), rule = b.type === "rec" && state.recurring.find(r => r.id === b.refId);
@@ -555,6 +557,7 @@ function StoreProvider({ children }) {
     addPlannedExpense: p => dispatch({ type: "ADD_PLANNED_EXPENSE", payload: p }),
     updatePlannedExpense: (id, patch) => dispatch({ type: "UPDATE_PLANNED_EXPENSE", id, patch }),
     removeBill: bill => dispatch({ type: "REMOVE_BILL", bill }),
+    matchSavings: links => dispatch({ type: "MATCH_SAVINGS", links }),
     planSavings: (sourceId, half, month, amounts, every) => dispatch({ type: "PLAN_SAVINGS", sourceId, half, month, amounts, every }),
     deletePlannedExpense: id => dispatch({ type: "DELETE_PLANNED_EXPENSE", id }),
     realizeIncome: (id, date, amount, accountId) => dispatch({ type: "REALIZE_INCOME", id, date, amount, accountId }),
