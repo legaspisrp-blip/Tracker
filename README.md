@@ -51,7 +51,7 @@ Monthly recurring rules auto-generate a transaction on the first render of the m
 | **Overview** | KPI ticker · 6-month cashflow chart · upcoming bills · by-category spend · debt summary · goal previews · recent transactions |
 | **Cash Checker** | Survival runway (days until unpaid bills and usual spending use up cash, with no new pay) · safety score · 30-day cash vs obligations · account breakdown |
 | **Earnings** | Each client's paydays, and the invoice or timesheet that goes with each one · received vs expected by month · tax withheld |
-| **Payments** | Each month's bills under the paycheck that covers them · tick to pay, drag to another paycheck · loan payoff sliders |
+| **Payments** | Each month's bills under the paycheck that covers them: salary from the 30th to the 14th pays the 1st, from the 15th to the 28th pays the 15th · tick to pay, drag to another paycheck · loan payoff sliders |
 | **Invoices** | Upload a file, or create an invoice and save it as PDF or email it · draft / sent / paid / overdue |
 | **Taxes** | PH self-employed estimate: 8% vs graduated with 40% deduction vs itemized · quarterly forms, deadlines, 2307 credits |
 | **Reminders** | Bell, browser notification and daily email while the app is open · calendar file (.ics) for when it is closed |

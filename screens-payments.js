@@ -85,8 +85,7 @@
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
     const [month, setMonth] = useState(() => focusMonth || (state.trackFrom > today ? state.trackFrom.slice(0, 7) : today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
     const [open, setOpen] = useState(null), [fileOver, setFileOver] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
-    // When the money comes, and a warning when that's after the 15th.
-    const soon = e => { const l = e.pays.filter(p => !p.received).map(p => p.payDate); return l.length ? (e.received ? ", more" : "") + " on " + l.map(d => fmtDate(d)).join(", ") + (l[l.length - 1].slice(8) !== "16" ? "" : l.length > 1 ? " (the last is a day after the 15th)" : ", a day after the 15th") : ""; };
+    const soon = e => { const l = e.pays.filter(p => !p.received).map(p => fmtDate(p.payDate)); return l.length ? (e.received ? ", more" : "") + " on " + l.join(", ") : ""; };
     const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
     const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
     const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : b.got);

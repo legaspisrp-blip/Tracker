@@ -182,39 +182,36 @@
     return rows.filter(b => b.paid || !state.trackFrom || b.dueDate >= state.trackFrom).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
-  // Each payday covers the due date nearest to it, by the day the money really
-  // arrives: the 17th to the 1st pays bills due the 1st, the 2nd to the 16th
-  // pays bills due the 15th. So clients paying on the 1st and 16th, or the 15th
-  // and month end, always have one payday in each column, weekends included.
-  function cutoffWindow(month, half) {
-    return half === 2 ? [month + "-02", month + "-16"] : [shiftMonth(month, -1) + "-17", month + "-01"];
+  // Which bills a payday pays for: salary from the 30th to the 14th pays the 1st,
+  // salary from the 15th to the 28th pays the 15th. It goes by the scheduled day,
+  // so a 16th paid on Friday the 14th still pays the 15th, unless the pay date was
+  // set by hand. A month-end salary counts as the 30th, also on Feb 28.
+  function payHalf(p) {
+    const moved = p.log.payDate, d = moved || p.nominal, sc = p.source.schedule || {}, day = Number(d.slice(8));
+    const monthEnd = !moved && addDays(d, 1).slice(8) === "01" && sc.type !== "weekly" && sc.type !== "biweekly";
+    return day >= 29 || monthEnd ? shiftMonth(d.slice(0, 7), 1) + ":1" : d.slice(0, 7) + (day < 15 ? ":1" : ":2");
   }
   function budgetFor(state, month, today) {
-    // In the month records start, nothing came before, so paydays on the start
-    // date itself pay the bills due on the 1st.
-    const bills = billsFor(state, month, today), T = state.trackFrom, first = !!T && T === month + "-01", opts = { includeBeforeStart: true };
+    const bills = billsFor(state, month, today), T = state.trackFrom, opts = { includeBeforeStart: true };
     const sources = (state.incomeSources || []).filter(s => !s.archived);
-    // A bill due before the 15th whose client pays after the 1st but in time for
-    // it belongs with that payday, not with the 1st.
-    const midPays = periodsFor(state, month + "-02", month + "-14", opts);
-    const halfOf = b => Number(b.dueDate.slice(8)) >= 15 || b.fundedBy && midPays.some(p => p.source.id === b.fundedBy && p.payDate <= b.dueDate) ? 2 : 1;
+    const start = shiftMonth(month, -1) + "-20", pays = periodsFor(state, start, addDays(month + "-28", 75), opts);
+    const every = periodsFor({ ...state, trackFrom: null }, start, addDays(month + "-28", 7), { ...opts, includeRemoved: true });
     return [1, 2].map(half => {
-      const w = cutoffWindow(month, half), early = first && half === 1;
-      const pays = periodsFor(state, w[0], early ? T : w[1], opts).filter(p => !first || (p.payDate === T) === early);
-      const every = periodsFor({ ...state, trackFrom: null }, w[0], early ? T : w[1], { ...opts, includeRemoved: true });
-      const mine = bills.filter(b => halfOf(b) === half);
+      const slot = month + ":" + half, here = pays.filter(p => payHalf(p) === slot), before = addDays(month + "-01", -1);
+      const from = half === 2 ? month + "-15" : before.slice(8) === "31" ? addDays(before, -1) : before, to = month + (half === 2 ? "-28" : "-14"), starts = !!T && T >= from && T <= to;
+      const mine = bills.filter(b => (Number(b.dueDate.slice(8)) < 15 ? 1 : 2) === half);
       const envelopes = sources.map(s => {
-        const ps = pays.filter(p => p.source.id === s.id), bs = mine.filter(b => b.fundedBy === s.id);
+        const ps = here.filter(p => p.source.id === s.id), bs = mine.filter(b => b.fundedBy === s.id);
         const e = makeEnvelope(s.id, s, ps, bs); if (ps.length) return e;
         // Say why this client has no paycheck here, and what was left out.
-        const out = every.filter(p => p.source.id === s.id && (p.removed || early && p.nominal < T)).pop();
-        const next = periodsFor({ ...state, incomeSources: [s] }, addDays(w[1], 1), addDays(w[1], 62)).find(p => !first || p.payDate !== T);
+        const out = every.filter(p => p.source.id === s.id && payHalf(p) === slot && (p.removed || starts && p.payDate < T)).pop();
+        const next = pays.find(p => p.source.id === s.id && payHalf(p) > slot);
         return { ...e, quiet: true, left: out ? { key: out.key, date: out.payDate, removed: out.removed } : null, next: next ? next.payDate : null };
       }).sort((a, b) => !!(a.quiet && !a.bills.length) - !!(b.quiet && !b.bills.length));
       const loose = mine.filter(b => !b.fundedBy || !sources.some(s => s.id === b.fundedBy));
       if (loose.length) envelopes.push(makeEnvelope("none", null, [], loose));
       return {
-        half, from: early ? T : first ? addDays(T, 1) : w[0], to: early ? T : w[1], envelopes, bills: mine,
+        half, from: starts ? T : from, to, envelopes, bills: mine,
         expected: sum(envelopes, e => e.expected), assigned: sum(envelopes, e => e.assigned),
         paid: sum(mine, b => b.paid ? b.actual : b.got)
       };
