@@ -131,6 +131,8 @@
     // A bill paid in parts (pe.part) owes its amount less what its payments add up to.
     const partOf = pe => { const got = pe && pe.part && pe.status !== "completed" ? r2(sum((state.transactions || []).filter(t => t.plannedExpenseId === pe.id), t => t.amount)) : 0; return { got, full: got > 0 && got >= pe.amount - 0.005 }; };
     const owing = b => Object.assign(b, { left: b.paid ? 0 : r2(Math.max(0, b.amount - b.got)) });
+    // Without a standing choice, a bill stays with the paycheck picked for it last.
+    const lastFund = (field, id) => (state.plannedExpenses || []).reduce((a, x) => x[field] === id && x.fundedBy != null && x.dueDate && x.dueDate.slice(0, 7) < month && (!a || x.dueDate > a.dueDate) ? x : a, null);
     const add = (type, ref, field, name, amount, day, extra) => {
       const pe = planned.find(x => x[field] === ref.id);
       if (pe) used.add(pe.id);
@@ -142,7 +144,7 @@
         amount: paid ? (pe.amount || amount) : pe && pe.custom ? pe.amount : amount,
         actual: full ? got : paid ? (pe.actualAmount != null ? pe.actualAmount : pe.amount) : null,
         dueDate: pe ? pe.dueDate : ymd(p[0], p[1] - 1, day || 1),
-        fundedBy: (pe && pe.fundedBy != null ? pe.fundedBy : ref.fundedBy) || null,
+        fundedBy: (pe && pe.fundedBy != null ? pe.fundedBy : ref.fundedBy || (lastFund(field, ref.id) || {}).fundedBy) || null,
         paid, skipped: !!pe && pe.status === "skipped", accountLabel: ref.accountLabel || ""
       }, extra)));
     };
@@ -192,11 +194,15 @@
     // date itself pay the bills due on the 1st.
     const bills = billsFor(state, month, today), T = state.trackFrom, first = !!T && T === month + "-01", opts = { includeBeforeStart: true };
     const sources = (state.incomeSources || []).filter(s => !s.archived);
+    // A bill due before the 15th whose client pays after the 1st but in time for
+    // it belongs with that payday, not with the 1st.
+    const midPays = periodsFor(state, month + "-02", month + "-14", opts);
+    const halfOf = b => Number(b.dueDate.slice(8)) >= 15 || b.fundedBy && midPays.some(p => p.source.id === b.fundedBy && p.payDate <= b.dueDate) ? 2 : 1;
     return [1, 2].map(half => {
       const w = cutoffWindow(month, half), early = first && half === 1;
       const pays = periodsFor(state, w[0], early ? T : w[1], opts).filter(p => !first || (p.payDate === T) === early);
       const every = periodsFor({ ...state, trackFrom: null }, w[0], early ? T : w[1], { ...opts, includeRemoved: true });
-      const mine = bills.filter(b => (Number(b.dueDate.slice(8)) < 15 ? 1 : 2) === half);
+      const mine = bills.filter(b => halfOf(b) === half);
       const envelopes = sources.map(s => {
         const ps = pays.filter(p => p.source.id === s.id), bs = mine.filter(b => b.fundedBy === s.id);
         const e = makeEnvelope(s.id, s, ps, bs); if (ps.length) return e;

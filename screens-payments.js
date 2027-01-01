@@ -86,7 +86,7 @@
     const [month, setMonth] = useState(() => focusMonth || (state.trackFrom > today ? state.trackFrom.slice(0, 7) : today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
     const [open, setOpen] = useState(null), [fileOver, setFileOver] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
     // When the money comes, and a warning when that's after the 15th.
-    const soon = e => { const l = e.pays.filter(p => !p.received).map(p => p.payDate); return l.length ? (e.received ? ", more" : "") + " on " + l.map(d => fmtDate(d)).join(", ") + (l.every(d => d.slice(8) === "16") ? ", a day after the 15th" : "") : ""; };
+    const soon = e => { const l = e.pays.filter(p => !p.received).map(p => p.payDate); return l.length ? (e.received ? ", more" : "") + " on " + l.map(d => fmtDate(d)).join(", ") + (l[l.length - 1].slice(8) !== "16" ? "" : l.length > 1 ? " (the last is a day after the 15th)" : ", a day after the 15th") : ""; };
     const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
     const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
     const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : b.got);
@@ -104,7 +104,7 @@
       const b = drag; setDrag(null); setOver(null);
       if (!b || (b.fundedBy || "none") === env.id) return;
       actions.setBill(b, { fundedBy: env.source ? env.source.id : "" });
-      toast(b.name + " moved to " + (env.source ? env.source.name : "not assigned") + " for this month.", "success");
+      toast(b.name + " moved to " + (env.source ? env.source.name : "not assigned") + ".", "success");
     };
     const envelope = (e, half) => {
       const id = half + e.id, short = e.free < 0 && e.source, base = Math.max(e.expected, e.assigned, 1);
@@ -125,6 +125,7 @@
           !b.paid && !b.skipped && asksGoal(state, b) && h(Chip, null, "goal"),
           !b.paid && !b.skipped && b.dueDate < today && h(Chip, { tone: "down" }, "late"),
           b.paid && (n => h("button", { type: "button", className: "lx-linkbtn rcpt-i" + (n ? " on" : ""), title: n ? "Receipt saved" : "Add receipt", "aria-label": (n ? "See receipt for " : "Add receipt for ") + b.name, onClick: () => setOpen({ id: b.id }) }, h(Glyph, { d: "M3.5 2V14L5 13L6.5 14L8 13L9.5 14L11 13L12.5 14V2Z M6 5.5H10 M6 8.5H10", size: 16 })))(receiptsFor(state, b.id).length),
+          !b.skipped && b.dueDate.slice(8) !== (half === 1 ? "01" : "15") && h("span", { className: "lx-small lx-muted lx-num", style: { whiteSpace: "nowrap" } }, "due " + fmtDate(b.dueDate)),
           b.paid && M.r2(b.actual) !== M.r2(b.amount) && h("span", { className: "lx-small lx-muted lx-num" }, "planned " + fmtMoney(b.amount)),
           h("span", { className: "lx-num" }, b.skipped ? "skipped" : fmtMoney(b.paid ? b.actual : b.left)))));
     };
