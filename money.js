@@ -187,8 +187,11 @@
   // salary from the 15th to the 28th pays the 15th. It goes by the scheduled day,
   // so a 16th paid on Friday the 14th still pays the 15th, unless the pay date was
   // set by hand. A month-end salary counts as the 30th, also on Feb 28.
+  // Paid every two weeks, a payday from the 29th on is the third of its month. It
+  // stays in that month, with the 15th.
   function payHalf(p) {
     const moved = p.log.payDate, d = moved || p.nominal, sc = p.source.schedule || {}, day = Number(d.slice(8));
+    if (sc.type === "biweekly" && Number(p.nominal.slice(8)) >= 29 && d.slice(0, 7) === p.nominal.slice(0, 7)) return d.slice(0, 7) + ":2";
     const monthEnd = !moved && addDays(d, 1).slice(8) === "01" && sc.type !== "weekly" && sc.type !== "biweekly";
     return day >= 29 || monthEnd ? shiftMonth(d.slice(0, 7), 1) + ":1" : d.slice(0, 7) + (day < 15 ? ":1" : ":2");
   }
@@ -237,7 +240,7 @@
   // Later years repeat the same pattern.
   function savingYear(state, today) {
     const from = [today.slice(0, 7), (state.trackFrom || "").slice(0, 7)].sort()[1], slots = new Map(), kept = [];
-    for (const p of periodsFor(state, shiftMonth(from, -1) + "-20", shiftMonth(from, 12) + "-28", { includeBeforeStart: true })) { const k = p.source.id + "|" + payHalf(p); slots.set(k, [...(slots.get(k) || []), p]); }
+    for (const p of periodsFor(state, shiftMonth(from, -1) + "-20", shiftMonth(from, 13) + "-01", { includeBeforeStart: true })) { const k = p.source.id + "|" + payHalf(p); slots.set(k, [...(slots.get(k) || []), p]); }
     const rule = b => b.type === "rec" ? state.recurring.find(r => r.id === b.refId) : b.type === "once" ? state.plannedExpenses.find(e => e.id === b.id) : null;
     const keeps = [...(state.recurring || []), ...(state.plannedExpenses || [])].some(r => r.keep && r.goalId);
     if (keeps) for (let i = 0; i <= 12; i++) for (const b of billsFor(state, shiftMonth(from, i), today)) {
@@ -284,11 +287,12 @@
     });
   }
   // Paid every week or two, some months bring one paycheck more than usual. It
-  // joins the others that pay the same bills.
+  // joins the others that pay the same bills: a third one with the 15th, a fifth
+  // weekly one with the next 1st.
   const usualPays = s => ({ biweekly: 1, weekly: 2 })[(s.schedule || {}).type] || 0;
   function extraPays(pays) {
     const n = pays.length && usualPays(pays[0].source), l = [...pays].sort((a, b) => a.payDate.localeCompare(b.payDate));
-    return n && l.length > n ? l.slice(0, l.length - n) : [];
+    return !n || l.length <= n ? [] : pays[0].source.schedule.type === "biweekly" ? l.slice(n) : l.slice(0, l.length - n);
   }
   function makeEnvelope(id, source, pays, bills, savings) {
     const expected = r2(sum(pays, p => p.received ? p.actual : p.amount));
