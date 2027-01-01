@@ -12,6 +12,15 @@
   const h = React.createElement, F = React.Fragment, M = Money;
   const money = n => fmtMoney(n, { dec: n % 1 ? 2 : 0 });
 
+  // "Reached around October 2027, in 10 months", and what it takes to make the goal's date.
+  function GoalReach({ goal, state, year, quiet }) {
+    const r = M.goalReach(state, goal, year); if (!r) return null;
+    const end = r.end && fmtDate(r.end, { year: true }), wait = r.in >= 24 ? "about " + Math.round(r.in / 12) + " years" : r.in === 1 ? "1 month" : r.in + " months";
+    const when = r.month ? (r.in ? "Reached around " + monthLabel(r.month) + ", in " + wait : "Reached this month") : r.slow ? "More than 50 years away with this plan" : r.added ? money(r.left) + " still to go after this plan" : quiet ? "" : "No savings planned yet";
+    const note = !r.late ? (r.month && end ? "On time for " + end : "") : !r.short ? "Its date, " + end + ", has passed" : "Needs about " + money(r.short) + (r.added ? " more" : "") + " a month to make " + end;
+    return h("span", { className: "lx-small lx-num", style: { display: "block", whiteSpace: "normal" } }, when && h("span", { style: { display: "block", fontWeight: 600, color: r.month && !r.late ? "var(--up)" : "var(--text)" } }, when), note && h("span", { className: "lx-muted", style: { display: "block" } }, note));
+  }
+
   // Savings logged around this paycheck that could have come from it. Money kept
   // by paying a bill is left out, since the bill already counts.
   function savingMatches(state, env, half, month, from, to) {
@@ -27,6 +36,9 @@
     const was = id => M.savingAmount((state.savingPlans || []).find(p => p.id === M.savingPlanId(s.id, half, id)), month), savedFor = id => (env.savings.find(x => x.goal.id === id) || { saved: 0 }).saved;
     const [f, setF] = useState(() => Object.fromEntries(state.goals.map(g => [g.id, was(g.id) || ""]))), [every, setEvery] = useState(true);
     const logged = savingMatches(state, env, half, month, from, to), [view, setView] = useState(match ? "match" : "plan"), [pick, setPick] = useState({});
+    const year = useMemo(() => M.savingYear(state, todayISO()), [state]);
+    // The amounts as typed, before they are saved.
+    const typed = { type: "PLAN_SAVINGS", sourceId: s.id, half, month, every, amounts: Object.fromEntries(state.goals.filter(g => M.r2(+f[g.id] || 0) !== was(g.id)).map(g => [g.id, Math.max(0, M.r2(+f[g.id] || 0))])) }, draft = reducer(state, typed);
     const room = M.r2(env.expected - env.assigned), total = M.r2(M.sum(state.goals, g => Math.max(savedFor(g.id), +f[g.id] || 0))), free = M.r2(room - total);
     const isOn = x => pick[x.e.id] === undefined ? x.on : pick[x.e.id], on = logged.filter(isOn), sumOn = M.r2(M.sum(on, x => x.e.amount));
     const freeLine = (label, n) => h("div", { role: "status", className: "lx-row", style: { justifyContent: "space-between" } }, h("span", null, label), h("strong", { className: "lx-num", style: { fontSize: 18, color: n < 0 ? "var(--down)" : "var(--text)" } }, n < 0 ? money(-n) + " short" : money(n)));
@@ -62,7 +74,7 @@
       h("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, onKeyDown: e => { if (e.key === "Enter" && e.target.type === "number") { e.preventDefault(); save(); } } },
         h("div", null, "After the bills due the " + due + ", ", h("strong", { className: "lx-num" }, money(Math.abs(room))), room < 0 ? " is missing from this paycheck." : " is left from this paycheck. How much goes to each goal?"),
         h("div", { style: { border: "1px solid var(--border)", borderRadius: "var(--radius)" } }, state.goals.map((g, i) => { const d = savedFor(g.id);
-          return h("label", { key: g.id, className: "lx-line" }, h("span", { className: "lx-grow", style: { minWidth: 0 } }, g.name, h("span", { className: "lx-small lx-muted", style: { display: "block" } }, money(g.saved || 0) + " of " + money(g.target || 0) + " saved"), d > 0 && h("span", { className: "lx-small", style: { display: "block", color: "var(--up)" } }, money(d) + " from this paycheck")),
+          return h("label", { key: g.id, className: "lx-line" }, h("span", { className: "lx-grow", style: { minWidth: 0 } }, g.name, h("span", { className: "lx-small lx-muted", style: { display: "block" } }, money(g.saved || 0) + " of " + money(g.target || 0) + " saved"), d > 0 && h("span", { className: "lx-small", style: { display: "block", color: "var(--up)" } }, money(d) + " from this paycheck"), h(GoalReach, { goal: g, state: draft, year, quiet: true })),
             h("span", { style: { width: 130 } }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f[g.id], placeholder: d ? String(d) : "0", "aria-label": "Amount for " + g.name, autoFocus: !i, onChange: v => setF(x => ({ ...x, [g.id]: v })) }))); })),
         freeLine("Really free", free),
         h("div", { className: "seg", style: { alignSelf: "flex-start" } }, [[true, "Every month"], [false, "Only " + monthLabel(month)]].map(x => h("button", { key: x[1], type: "button", "aria-pressed": every === x[0], onClick: () => setEvery(x[0]) }, x[1]))),
@@ -88,5 +100,5 @@
         h("button", { type: "button", className: "lx-linkbtn", "aria-label": "Reconcile savings from " + env.source.name, onClick: () => setPlan("match") }, "Reconcile")),
       plan && h(PaySavingsModal, { env, half, month, from, to, match: plan === "match", onClose: () => setPlan(null) }), entry && h(SavingEntryModal, { start: entry, onClose: () => setEntry(null) }));
   }
-  Object.assign(window, { PaySavings });
+  Object.assign(window, { PaySavings, GoalReach });
 })();

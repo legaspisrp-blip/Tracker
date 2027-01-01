@@ -74,6 +74,7 @@
   function GoalsScreen() {
     const { state, actions } = useStore(), toast = useToast(), log = state.savingsLog || [];
     const [form, setForm] = useState(null), [entry, setEntry] = useState(null), [del, setDel] = useState(null), [goal, setGoal] = useState(""), [place, setPlace] = useState(null);
+    const year = useMemo(() => M.savingYear(state, todayISO()), [state]);
     const goalForm = h(GoalForm, { open: !!form, goal: form === "new" ? null : form, onClose: () => setForm(null) });
     if (!state.goals.length) return h("div", { className: "lx" }, h("section", { className: "lx-card" }, h(Empty, { icon: ICONS.goals, title: "No savings goals yet", body: "Add what you're saving for, then log each amount and where you keep it.", padding: 80, action: h(Button, { variant: "primary", icon: ICONS.plus, onClick: () => setForm("new") }, "Add your first goal") })), goalForm);
     const placed = placement(state.goals, log), G = id => state.goals.find(g => g.id === id);
@@ -93,6 +94,7 @@
           h("div", { className: "lx-row", style: { alignItems: "flex-start" } }, h("div", { className: "lx-grow", style: { minWidth: 0 } }, h("h2", { className: "lx-h" }, g.name), (g.deadline || g.note) && h("div", { className: "lx-small lx-muted" }, [g.deadline && "By " + fmtDate(g.deadline, { year: true }), g.note].filter(Boolean).join(". "))), h("strong", { className: "lx-num" }, fmtPct(p, 0))),
           h("div", null, h("span", { className: "sv-n" }, h(Roll, { value: g.saved || 0 })), h("span", { className: "lx-muted lx-small" }, " of " + fmtMoney(g.target) + (p >= 1 ? ", reached" : ", " + fmtMoney(g.target - (g.saved || 0)) + " to go"))),
           h("div", { className: "lx-meter", style: { height: 8 } }, h("i", { style: { width: Math.min(1, Math.max(0, p)) * 100 + "%", background: "var(--up)" } })),
+          h(GoalReach, { goal: g, state, year }),
           h("div", { className: "lx-row", style: { marginTop: "auto" } }, h(Button, { size: "sm", onClick: () => setEntry({ goalId: g.id }) }, "Add"), h(Button, { size: "sm", disabled: !(g.saved > 0), onClick: () => setEntry({ goalId: g.id, kind: "out" }) }, "Take out"), h("span", { className: "lx-grow" }), h(IconBtn, { icon: ICONS.edit, title: "Edit " + g.name, onClick: () => setForm(g) }), h(IconBtn, { icon: ICONS.trash, title: "Delete " + g.name, onClick: () => setDel({ goal: g }) }))); })),
       h("div", { className: "lx-row lx-wrap", role: "group", "aria-label": "Show goal" }, [{ id: "", name: "All goals" }, ...state.goals].map(g => h("button", { key: g.id, type: "button", className: "lx-chip", "aria-pressed": goal === g.id, onClick: () => { setGoal(g.id); setPlace(null); } }, g.name))),
       h("div", { className: "sv-two" },

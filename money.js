@@ -233,6 +233,37 @@
       return { key, goal, amount, entries, saved, left: r2(Math.max(0, amount - saved)), done: entries.length > 0 && saved >= amount - 0.005 };
     }).filter(x => x.entries.length || paid && x.amount > 0);
   }
+  // When paychecks come, and which kept bills go into a goal, for the next year.
+  // Later years repeat the same pattern.
+  function savingYear(state, today) {
+    const from = [today.slice(0, 7), (state.trackFrom || "").slice(0, 7)].sort()[1], slots = new Set(), kept = [];
+    for (const p of periodsFor(state, shiftMonth(from, -1) + "-20", shiftMonth(from, 12) + "-28", { includeBeforeStart: true })) slots.add(p.source.id + "|" + payHalf(p));
+    const rule = b => b.type === "rec" ? state.recurring.find(r => r.id === b.refId) : b.type === "once" ? state.plannedExpenses.find(e => e.id === b.id) : null;
+    const keeps = [...(state.recurring || []), ...(state.plannedExpenses || [])].some(r => r.keep && r.goalId);
+    if (keeps) for (let i = 0; i <= 12; i++) for (const b of billsFor(state, shiftMonth(from, i), today)) {
+      const r = rule(b); if (r && r.keep && r.goalId && !b.paid && !b.skipped) kept.push({ goalId: r.goalId, rule: b.type === "rec" ? r : null, i, half: Number(b.dueDate.slice(8)) < 15 ? 1 : 2, amount: b.left });
+    }
+    return { from, slots, kept };
+  }
+  // The month a goal is reached if the plan is kept. `short` is how much more a
+  // month it takes to make the goal's own date.
+  function goalReach(state, goal, year) {
+    const need = r2((goal.target || 0) - (goal.saved || 0)); if (!(goal.target > 0) || need <= 0) return null;
+    const live = new Set((state.incomeSources || []).filter(s => !s.archived).map(s => s.id)), plans = (state.savingPlans || []).filter(p => p.goalId === goal.id && live.has(p.sourceId)), kept = year.kept.filter(k => k.goalId === goal.id), end = goal.deadline || "";
+    let added = 0, byEnd = 0, recent = 0, hit = null;
+    for (let i = 0; i < 600 && !hit && (plans.length || kept.length); i++) {
+      const month = shiftMonth(year.from, i), like = i <= 12 ? i : (i - 1) % 12 + 1;
+      for (const half of [1, 2]) {
+        let n = sum(kept.filter(k => k.i === like && k.half === half && (i <= 12 || k.rule && activeInMonth(k.rule, month))), k => k.amount);
+        for (const p of plans) if (p.half === half && year.slots.has(p.sourceId + "|" + shiftMonth(year.from, like) + ":" + half)) n += Math.max(0, savingAmount(p, month) - (i ? 0 : sum((state.savingsLog || []).filter(e => e.planKey === p.id + "|" + month && e.goalId === goal.id && e.kind === "in"), e => e.amount)));
+        added = r2(added + n); if (i >= 588) recent += n;
+        const day = month + (half === 1 ? "-01" : "-15"); if (end && day <= end) byEnd = added;
+        if (added >= need - 0.005) { hit = { month, in: i, day }; break; }
+      }
+    }
+    const late = !!end && (!hit || hit.day > end), left = late && end.slice(0, 7) >= year.from ? (+end.slice(0, 4) - +year.from.slice(0, 4)) * 12 + +end.slice(5, 7) - +year.from.slice(5, 7) + 1 : 0;
+    return { month: hit && hit.month, in: hit && hit.in, added, left: r2(Math.max(0, need - added)), slow: !hit && recent > 0, late, end, short: left ? Math.ceil((need - byEnd) / left) : 0 };
+  }
   function makeEnvelope(id, source, pays, bills, savings) {
     const expected = r2(sum(pays, p => p.received ? p.actual : p.amount));
     const assigned = r2(sum(bills, b => b.skipped ? 0 : b.paid ? b.actual : b.amount));
@@ -504,7 +535,7 @@
     rateOn, sheetFor,
     savingEffect, savingsPlacement, savedByPlace, savingsOutside, savingDeltas, waitingSaving, unlinkedSavings, defaultAccount,
     iso, parse, addDays, diffDays, shiftMonth, ymd, r2, sum, peso, shortDate, when,
-    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, savingsFor, savingAmount, savingPlanId, billId, debtRemaining, debtMonths, debtStep, debtDue, debtPayoff,
+    periodsFor, logDate, billsFor, openBills, openPays, budgetFor, savingsFor, savingYear, goalReach, savingAmount, savingPlanId, billId, debtRemaining, debtMonths, debtStep, debtDue, debtPayoff,
     PH_TAX, graduatedTax, incomeTax, taxTotal, taxYear, REMINDER_DEFAULTS, reminders, digestText, icsFor
   };
 })(typeof window !== "undefined" ? window : globalThis);
