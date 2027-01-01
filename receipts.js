@@ -59,21 +59,20 @@
           +d.amount > 0 && (off ? h("li", { className: "warn" }, "The receipt says " + fmtMoney(+d.amount, { dec: 2 }) + ", but this bill has " + fmtMoney(paid, { dec: 2 }) + ". ", onUse && h("button", { type: "button", className: "lx-linkbtn", onClick: () => onUse(+d.amount, d.date) }, useLabel)) : h("li", null, "Amount matches the bill.")))));
   }
 
-  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])).replace(/\n/g, "<br>");
   function recordHTML(r, biz) {
-    const row = (k, v) => v ? `<tr><th>${k}</th><td>${esc(v)}</td></tr>` : "", day = d => d ? M.parse(d).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" }) : "";
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.number + " " + r.payee)}</title><style>
-@page{size:A5 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font:13px/1.5 "Helvetica Neue",Arial,sans-serif;color:#17181a;background:#fff}.p{padding:34px 40px}.t{display:flex;justify-content:space-between;align-items:flex-start}h1{margin:0;font-size:25px;letter-spacing:-.02em}.n{text-align:right;color:#555}
-.a{font-size:32px;font-weight:700;margin:16px 0 8px}table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:400;color:#666;width:130px;vertical-align:top}th,td{padding:5px 0;border-bottom:1px solid #e4e4e2}.s{display:flex;gap:40px;margin-top:44px}.s div{flex:1;border-top:1px solid #17181a;padding-top:5px;color:#555;font-size:11.5px}.f{margin:16px 0 0;color:#666;font-size:11px}</style></head><body><div class="p">
-<div class="t"><h1>Payment record</h1><div class="n">${esc(r.number)}<br>${day(r.date)}</div></div><div class="a">₱${Number(r.amount).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-<table>${row("Paid to", r.payee)}${row("For", r.purpose)}${row("Paid by", biz.name)}${row("Paid with", r.method)}${row("Reference number", r.ref)}${row("Notes", r.notes)}</table>
-<div class="s"><div>Paid by (signature)</div><div>Received by (name, signature, date)</div></div><p class="f">Prepared by the payer as their own record. This is not an official receipt or invoice issued by the payee.</p></div></body></html>`;
+    const P = PrintDocs, sign = n => n ? `<b>${P.esc(n)}</b>` : "<b>&nbsp;</b>";
+    return P.page({ title: r.number + " " + r.payee, kind: "Payment record", number: r.number, from: biz, left: P.esc(r.number), right: "Prepared by the payer as their own record. This is not an official receipt or invoice issued by the payee.",
+      body: `<div class="hero"><div class="k">Amount paid</div><div class="fig">${P.cash(r.amount)}</div><p>${P.pesosInWords(r.amount)}</p></div>
+<div class="facts">${P.fact("Paid to", r.payee)}${P.fact("Date paid", P.day(r.date))}${P.fact("For", r.purpose)}${P.fact("Paid with", r.method)}${P.fact("Notes", r.notes, r.ref ? "" : "wide")}${P.fact("Reference number", r.ref, r.notes ? "" : "wide")}</div>
+<div class="sign"><div>${sign(biz.name)}Paid by, signature</div><div>${sign(r.payee)}Received by, signature and date</div></div>` });
   }
+  // "Salary (Ana)" was paid to Ana, for Salary.
+  const payeeOf = name => { const m = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(name); return m ? { payee: m[2].trim(), what: m[1].trim() } : { payee: name, what: name }; };
   function RecordForm({ bill, paid, tx, onClose }) {
     const { state, actions } = useStore(), toast = useToast(), date = (tx && tx.date) || todayISO(), year = date.slice(0, 4);
     const last = Math.max(0, ...(state.receipts || []).filter(r => r.made && r.number.startsWith("PR-" + year + "-")).map(r => +r.number.slice(8) || 0));
     const account = tx && state.cashAccounts.find(a => a.id === tx.accountId);
-    const [f, setF] = useState({ payee: bill.name, purpose: bill.name + ", " + monthLabel(bill.dueDate.slice(0, 7)), amount: paid, date, method: account ? account.name : "", ref: "", notes: "" });
+    const [f, setF] = useState({ payee: payeeOf(bill.name).payee, purpose: payeeOf(bill.name).what + ", " + monthLabel(bill.dueDate.slice(0, 7)), amount: paid, date, method: account ? account.name : "", ref: "", notes: "" });
     const set = k => v => setF(x => ({ ...x, [k]: v }));
     const save = print => {
       if (!f.payee.trim() || !(+f.amount > 0) || !f.date) return toast("Add who was paid, the amount and the date.", "error");

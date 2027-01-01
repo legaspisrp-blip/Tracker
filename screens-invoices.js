@@ -4,7 +4,6 @@
 (function () {
   const h = React.createElement, F = React.Fragment, M = Money;
   const uid = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const longDate = s => s ? M.parse(s).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" }) : "";
 
   function totals(inv) {
@@ -13,22 +12,13 @@
     return { subtotal, withheld, total: M.r2(subtotal - withheld) };
   }
   function invoiceHTML(inv, biz) {
-    const t = totals(inv), cur = inv.currency === "USD" ? "$" : "₱";
-    const m = n => cur + Number(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const nl = s => esc(s).replace(/\n/g, "<br>");
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc((inv.number || "Invoice") + " " + (inv.clientName || ""))}</title><style>
-@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:13px/1.55 "Helvetica Neue",Arial,sans-serif;color:#17181a;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.p{padding:56px 60px;min-height:100vh}.top{display:flex;justify-content:space-between;gap:30px}.top h1{margin:0;font-size:34px;letter-spacing:-.03em;line-height:1}.biz{text-align:right;color:#555}.biz b{color:#17181a;font-size:15px}
-.meta{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:24px;margin:44px 0 34px}.meta small{display:block;color:#777;font-size:11.5px;margin-bottom:3px}.meta b{font-size:14px}
-table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-align:left;font-weight:500;padding:0 0 8px;border-bottom:1.5px solid #17181a}td{padding:12px 0;border-bottom:1px solid #e4e4e2;vertical-align:top}.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:18px}
-.sum{margin:18px 0 0 auto;width:290px}.sum div{display:flex;justify-content:space-between;padding:5px 0;color:#555}.sum .t{border-top:1.5px solid #17181a;margin-top:6px;padding-top:10px;color:#17181a;font-weight:700;font-size:18px}
-.pay{margin-top:46px;display:grid;grid-template-columns:1fr 1fr;gap:30px;color:#444}.pay small{display:block;color:#777;font-size:11.5px;margin-bottom:3px}</style></head><body><div class="p">
-<div class="top"><div><h1>Invoice</h1><div style="margin-top:8px;color:#555">${esc(inv.number)}</div></div><div class="biz"><b>${esc(biz.name)}</b><br>${nl(biz.address)}${biz.tin ? "<br>TIN " + esc(biz.tin) : ""}${biz.email ? "<br>" + esc(biz.email) : ""}${biz.phone ? "<br>" + esc(biz.phone) : ""}</div></div>
-<div class="meta"><div><small>Billed to</small><b>${esc(inv.clientName)}</b>${inv.clientAddress ? "<br>" + nl(inv.clientAddress) : ""}${inv.clientTin ? "<br>TIN " + esc(inv.clientTin) : ""}</div><div><small>Issued</small>${longDate(inv.issueDate)}</div><div><small>Due</small>${longDate(inv.dueDate)}</div></div>
-<table><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${(inv.items || []).map(i => `<tr><td>${nl(i.desc)}</td><td class="r">${esc(i.qty)}</td><td class="r">${m(+i.rate || 0)}</td><td class="r">${m((+i.qty || 0) * (+i.rate || 0))}</td></tr>`).join("")}</tbody></table>
-<div class="sum">${t.withheld ? `<div><span>Subtotal</span><span>${m(t.subtotal)}</span></div><div><span>Less withholding tax (${esc(inv.withholdPct)}%)</span><span>−${m(t.withheld)}</span></div>` : ""}<div class="t"><span>Total due</span><span>${m(t.total)}</span></div></div>
-<div class="pay">${biz.payTo ? `<div><small>Pay to</small>${nl(biz.payTo)}</div>` : "<div></div>"}${inv.notes ? `<div><small>Notes</small>${nl(inv.notes)}</div>` : ""}</div>
-</div></body></html>`;
+    const P = PrintDocs, t = totals(inv), m = n => P.cash(n, inv.currency);
+    return P.page({ title: (inv.number || "Invoice") + " " + (inv.clientName || ""), kind: "Invoice", number: inv.number, from: biz, left: P.esc([inv.number, biz.name].filter(Boolean).join(", ")), right: inv.dueDate ? m(t.total) + " due " + longDate(inv.dueDate) : "",
+      body: `<div class="hero"><div class="k">Amount due</div><div class="fig">${m(t.total)}</div>${inv.dueDate ? `<p>Please pay by ${longDate(inv.dueDate)}</p>` : ""}</div>
+<div class="facts three"><div><span>Billed to</span><b>${P.esc(inv.clientName)}</b>${inv.clientAddress ? "<br>" + P.nl(inv.clientAddress) : ""}${inv.clientTin ? "<br>TIN " + P.esc(inv.clientTin) : ""}</div>${P.fact("Issued", longDate(inv.issueDate))}${P.fact("Due", longDate(inv.dueDate))}</div>
+<table class="t"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${(inv.items || []).map(i => `<tr><td>${P.nl(i.desc)}</td><td class="r">${P.esc(i.qty)}</td><td class="r">${m(+i.rate || 0)}</td><td class="r">${m((+i.qty || 0) * (+i.rate || 0))}</td></tr>`).join("")}</tbody></table>
+<div class="sum">${t.withheld ? `<div><span class="k">Subtotal</span><span>${m(t.subtotal)}</span></div><div><span class="k">Less withholding tax (${P.esc(inv.withholdPct)}%)</span><span>−${m(t.withheld)}</span></div>` : ""}<div class="tot"><span>Total due</span><b>${m(t.total)}</b></div></div>
+${biz.payTo || inv.notes ? `<div class="two">${biz.payTo ? `<div><span>Pay to</span>${P.nl(biz.payTo)}</div>` : ""}${inv.notes ? `<div><span>Notes</span>${P.nl(inv.notes)}</div>` : ""}</div>` : ""}` });
   }
   const printInvoice = (inv, biz) => printPage(invoiceHTML(inv, biz));
   function printPage(html) {
@@ -49,7 +39,7 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
     useEffect(() => { const o = new ResizeObserver(e => setW(e[0].contentRect.width)); o.observe(box.current); return () => o.disconnect(); }, []);
     const k = w / 794;
     return h("div", { ref: box, style: { width: "100%", height: 1123 * k, overflow: "hidden", border: "1px solid var(--border)", background: "#fff" } },
-      h("iframe", { title: "Invoice preview", sandbox: "", srcDoc: invoiceHTML(inv, biz), tabIndex: -1, style: { width: 794, height: 1123, border: 0, transform: `scale(${k})`, transformOrigin: "0 0", pointerEvents: "none" } }));
+      h("iframe", { title: "Invoice preview", sandbox: "allow-same-origin", srcDoc: invoiceHTML(inv, biz), tabIndex: -1, style: { width: 794, height: 1123, border: 0, transform: `scale(${k})`, transformOrigin: "0 0", pointerEvents: "none" } }));
   }
 
   // --------------------------------------------------------------------------

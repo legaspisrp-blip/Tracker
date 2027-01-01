@@ -52,7 +52,7 @@
     return { income: i, bills: e, in: tot(i), out: tot(e), unpaid: e.filter(x => x.left > 0) };
   }
 
-  const css = `@page{size:A4;margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;background:#fff;color:#14224a;font:11.5px/1.5 "Familjen Grotesk",Arial,sans-serif;font-variant-numeric:tabular-nums}
+  const css = `@page{margin:0}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;background:#fff;color:#14224a;font:11.5px/1.5 "Familjen Grotesk",Arial,sans-serif;font-variant-numeric:tabular-nums}
 .sheet{width:100%;border-collapse:collapse}.sheet>thead td{padding:11mm 16mm 6mm}.sheet>tfoot td{height:13mm}.sheet>tbody>tr>td{padding:0 16mm;vertical-align:top}.run{display:flex;justify-content:space-between;color:#53628a;font-size:10px;border-bottom:1px solid #d3dcec;padding-bottom:5px}
 h1,h2,.num{font-family:"Baloo 2",Arial,sans-serif}h1{margin:0;font-size:38px;line-height:1.05;letter-spacing:-.02em}h2{font-size:16px;margin:22px 0 6px;line-height:1.2;break-after:avoid}.top{display:flex;justify-content:space-between;align-items:center}.top img{width:62px;height:62px}.lead{font-size:14px;max-width:135mm;margin:8px 0 0;color:#33436f}.muted{color:#53628a}
 .figs{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 4px;border-top:2px solid #14224a;border-bottom:1px solid #d3dcec;break-inside:avoid}.figs div{padding:9px 12px 8px 0}.figs div+div{padding-left:12px;border-left:1px solid #d3dcec}.figs span{color:#53628a}.figs .num{font-size:21px;font-weight:700;line-height:1.25;white-space:nowrap}.pos{color:#0a7a50}.neg{color:#c62b3c}

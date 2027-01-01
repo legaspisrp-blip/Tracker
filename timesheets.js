@@ -8,7 +8,6 @@
 // ============================================================================
 (function () {
   const h = React.createElement, F = React.Fragment, M = Money;
-  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = n => Number(n).toLocaleString("en-PH", { maximumFractionDigits: 2 }), hrs = n => num(n) + (n === 1 ? " hour" : " hours");
   const cash = (n, cur) => (cur === "USD" ? "$" : "₱") + Number(n).toLocaleString("en-PH", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const idFor = (s, date) => "ts_" + s + "_" + date, weekday = d => (M.parse(d).getDay() + 6) % 7;
@@ -96,14 +95,12 @@
   }
 
   function sheetHTML(p, sheet, entries, biz) {
-    const rows = entries.filter(e => e.hours).map(e => `<tr><td>${esc(M.parse(e.date).toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }))}</td><td>${esc(e.note)}</td><td class="r">${num(e.hours)}</td></tr>`).join("");
-    const long = d => M.parse(d).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
-    const pay = sheet.lines.filter(l => l.by !== "fixed").map(l => `<div><span>${num(l.qty)} ${l.by === "day" ? "days" : "hours"} at ${cash(l.amount, l.currency)}</span><span>${cash(l.total, l.currency)}</span></div>`).join("");
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc("Timesheet " + p.source.name + " " + p.covFrom + " to " + p.covTo)}</title><style>
-@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:13px/1.5 "Helvetica Neue",Arial,sans-serif;color:#17181a;background:#fff}.p{padding:52px 58px}.t{display:flex;justify-content:space-between;gap:30px}h1{margin:0;font-size:32px;letter-spacing:-.03em;line-height:1.1}.b{text-align:right;color:#555}.b b{color:#17181a;font-size:15px}.m{display:flex;gap:50px;margin:30px 0 24px}small{display:block;color:#777}
-table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;color:#777;border-bottom:1.5px solid #17181a;padding:0 0 6px}td{padding:6px 0;border-bottom:1px solid #e4e4e2;vertical-align:top}td:first-child{width:120px}.r{text-align:right;font-variant-numeric:tabular-nums}.s{margin:16px 0 0 auto;width:300px}.s div{display:flex;justify-content:space-between;padding:4px 0}.s .k{font-weight:700;font-size:16px}.g{display:flex;gap:40px;margin-top:56px}.g div{flex:1;border-top:1px solid #17181a;padding-top:5px;color:#555}</style></head><body><div class="p">
-<div class="t"><h1>Timesheet</h1><div class="b"><b>${esc(biz.name)}</b>${biz.email ? "<br>" + esc(biz.email) : ""}</div></div><div class="m"><div><small>Client</small>${esc(p.source.name)}</div><div><small>Period</small>${long(p.covFrom)} to ${long(p.covTo)}</div></div>
-<table><thead><tr><th>Date</th><th>Work done</th><th class="r">Hours</th></tr></thead><tbody>${rows}</tbody></table><div class="s"><div class="k"><span>Total hours</span><span>${num(sheet.hours)}</span></div>${pay}</div><div class="g"><div>Signature</div><div>Approved by</div></div></div></body></html>`;
+    const P = PrintDocs, rows = entries.filter(e => e.hours).map(e => `<tr><td>${P.esc(M.parse(e.date).toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }))}</td><td>${P.esc(e.note)}</td><td class="r">${num(e.hours)}</td></tr>`).join("");
+    const pay = sheet.lines.filter(l => l.by !== "fixed").map(l => `<div><span class="k">${num(l.qty)} ${l.by === "day" ? "days" : "hours"} at ${cash(l.amount, l.currency)}</span><span>${cash(l.total, l.currency)}</span></div>`).join(""), period = P.day(p.covFrom) + " to " + P.day(p.covTo);
+    return P.page({ title: "Timesheet " + p.source.name + " " + p.covFrom + " to " + p.covTo, kind: "Timesheet", number: "", from: biz, left: P.esc(["Timesheet", p.source.name].join(", ")), right: period,
+      css: ".sheet>thead td{height:21mm}.sheet>tfoot td{height:20mm}.run{bottom:8mm}.hero{margin:6mm 0 5mm}.fig{font-size:38px}.facts div{padding:2mm 0 2mm}.t{margin-top:3mm}.t td{padding:.9mm 0}.t td:first-child{width:34mm}.sum{margin-top:3mm}.sign{margin-top:15mm}",
+      body: `<div class="hero"><div class="k">Total hours</div><div class="fig">${num(sheet.hours)}</div></div><div class="facts">${P.fact("Client", p.source.name)}${P.fact("Period", period)}</div>
+<table class="t"><thead><tr><th>Date</th><th>Work done</th><th class="r">Hours</th></tr></thead><tbody>${rows}</tbody></table><div class="sum">${pay}<div class="tot"><span>Total hours</span><b>${num(sheet.hours)}</b></div></div><div class="sign"><div><b>${P.esc(biz.name) || "&nbsp;"}</b>Signature</div><div><b>${P.esc(p.source.name)}</b>Approved by, signature and date</div></div>` });
   }
 
   // One line on whether the money matches the hours.
