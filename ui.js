@@ -144,7 +144,8 @@ function Button({
   disabled,
   type = "button",
   title,
-  style
+  style,
+  "aria-label": label
 }) {
   const sizes = {
     sm: {
@@ -193,6 +194,7 @@ function Button({
     onClick: onClick,
     disabled: disabled,
     title: title,
+    "aria-label": label,
     style: {
       all: "unset",
       cursor: disabled ? "not-allowed" : "pointer",

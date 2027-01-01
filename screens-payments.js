@@ -93,7 +93,7 @@
     const { state, actions } = useStore(), toast = useToast(), today = todayISO();
     const [month, setMonth] = useState(() => focusMonth || (state.trackFrom > today ? state.trackFrom.slice(0, 7) : today.slice(8) > "20" ? M.shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7)));
     const [open, setOpen] = useState(null), [fileOver, setFileOver] = useState(null), [drag, setDrag] = useState(null), [over, setOver] = useState(null);
-    const soon = e => { const l = e.pays.filter(p => !p.received).map(p => fmtDate(p.payDate)); return l.length ? (e.received ? ", more" : "") + " on " + l.join(", ") : ""; };
+    const soon = e => { const l = e.pays.filter(p => !p.received).map(p => fmtDate(p.payDate)); return l.length ? (e.received ? ", more" : "") + " on " + l.join(", ") + (M.extraPays(e.pays).length ? ". That's an extra paycheck" : "") : ""; };
     const halves = useMemo(() => M.budgetFor(state, month, today), [state, month, today]);
     const bills = halves.flatMap(x => x.bills), live = bills.filter(b => !b.skipped);
     const total = M.sum(live, b => b.paid ? b.actual : b.amount), paid = M.sum(live, b => b.paid ? b.actual : b.got);

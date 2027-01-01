@@ -151,7 +151,7 @@ Debt and Credit list every linked payment with what was left after it (`pay-log.
 `transfers.js` keeps `state.transfers`: money moved between two cash accounts. It changes both balances and nothing else; only a bank fee becomes a transaction (`transferId`). Money moved for a goal is saved as a savings entry instead.
 
 ### Timesheets
-`pay-savings.js` sets money aside for goals from each client's paycheck on Payments. `state.savingPlans` holds one amount per client, column and goal, from a month on or for one month. Ticking one logs a normal savings entry with a `planKey`. Reconcile links entries that were already logged (`matched`), and no money moves. `Money.goalReach` works out the month each goal is reached from the plans and kept bills.
+`pay-savings.js` sets money aside for goals from each client's paycheck on Payments. `state.savingPlans` holds one amount per client, column and goal, from a month on or for one month. Ticking one logs a normal savings entry with a `planKey`. Reconcile links entries that were already logged (`matched`), and no money moves. `Money.goalReach` works out the month each goal is reached from the plans and kept bills. `Money.savingOutlook` is the month-by-month table on Goals, and `Money.extraPays` finds the extra paycheck in months with three (or five weekly) paydays.
 
 `timesheets.js` keeps `state.timesheets` (one entry per client and day) and `rates` on each income source. `Money.sheetFor` turns a pay period's hours into pay; dollar rates use the live Wise rate. Pay periods come from the client's schedule on Earnings. Dates picked by hand are kept per payday in `payLog` (`covFrom`, `covTo`), or as a repeating cut-off in the source's `cutoffs`.
 

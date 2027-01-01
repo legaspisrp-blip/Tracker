@@ -251,5 +251,20 @@
 
 /* Savings under a paycheck (pay-savings.js) */
 .ps-row { background: color-mix(in srgb, var(--in) 5%, var(--panel)); }
+.sp-end { text-align: right; }
+.sp-end strong { font-size: 20px; }
+@media (max-width: 640px) { .sp-end { text-align: left; } .sp-end strong { display: block; } }
+.sp-wrap { overflow-x: auto; }
+.sp-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.sp-t th, .sp-t td { padding: 9px 18px; text-align: right; border-top: 1px solid var(--border); white-space: nowrap; font-weight: 500; }
+.sp-t thead th { border-top: 0; color: var(--muted); font-size: 12.5px; }
+.sp-t th:first-child { text-align: left; }
+.sp-t td > span, .sp-t th > span { display: block; }
+.sp-t .lx-linkbtn { color: var(--accent); font-weight: 600; }
+.sp-t .sp-d td { border-top: 0; padding-top: 0; background: var(--panel); text-align: left; }
+.sp-d .lx-row { max-width: 560px; padding: 4px 0; }
+.sp-d strong { min-width: 84px; text-align: right; }
+.sp-x { border-top: 1px solid var(--border); padding: 14px 18px; }
+.sp-r { padding: 8px 0; }
 .ps-add { border-top: 1px solid var(--border); padding: 6px 14px; }
 .ps-add .lx-linkbtn { color: var(--accent); font-weight: 600; font-size: 13px; min-height: 28px; }

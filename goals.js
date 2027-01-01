@@ -97,6 +97,7 @@
           h(GoalReach, { goal: g, state, year }),
           h("div", { className: "lx-row", style: { marginTop: "auto" } }, h(Button, { size: "sm", onClick: () => setEntry({ goalId: g.id }) }, "Add"), h(Button, { size: "sm", disabled: !(g.saved > 0), onClick: () => setEntry({ goalId: g.id, kind: "out" }) }, "Take out"), h("span", { className: "lx-grow" }), h(IconBtn, { icon: ICONS.edit, title: "Edit " + g.name, onClick: () => setForm(g) }), h(IconBtn, { icon: ICONS.trash, title: "Delete " + g.name, onClick: () => setDel({ goal: g }) }))); })),
       h("div", { className: "lx-row lx-wrap", role: "group", "aria-label": "Show goal" }, [{ id: "", name: "All goals" }, ...state.goals].map(g => h("button", { key: g.id, type: "button", className: "lx-chip", "aria-pressed": goal === g.id, onClick: () => { setGoal(g.id); setPlace(null); } }, g.name))),
+      h(SavingsPlan, { state, year, goal }),
       h("div", { className: "sv-two" },
         h("section", { className: "lx-card" }, h("div", { className: "hd" }, h("div", null, h("h2", { className: "lx-h" }, "Where it is"), h("div", { className: "lx-small lx-muted" }, places.length ? "Pick a place to see its entries." : "Nothing saved yet."))),
           h("div", { className: "sv-places" }, places.map(([p, t]) => h("button", { key: p, type: "button", "aria-pressed": place === p, onClick: () => setPlace(place === p ? null : p) },
