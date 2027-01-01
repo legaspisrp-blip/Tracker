@@ -352,7 +352,7 @@
     }
     for (const inv of state.invoices || [])
       if (inv.status === "sent" && inv.dueDate && inv.dueDate < today)
-        push({ id: "inv:" + inv.id, kind: "invoice", date: inv.dueDate, title: "Invoice " + (inv.number || "") + " unpaid", detail: (inv.clientName || "") + " · " + peso(inv.total), amount: inv.total, screen: "invoices" });
+        push({ id: "inv:" + inv.id, kind: "invoice", date: inv.dueDate, title: "Invoice " + (inv.number || "") + " unpaid", detail: (inv.clientName || "") + " · " + (inv.currency === "USD" ? "$" + Number(inv.total).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : peso(inv.total)), amount: inv.total, currency: inv.currency || "PHP", screen: "invoices" });
     if ((state.incomeSources || []).length) {
       const y = Number(today.slice(0, 4));
       for (const yr of [y - 1, y]) {

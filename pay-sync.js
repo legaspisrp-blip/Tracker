@@ -29,6 +29,16 @@
     const l = t.lines.filter(x => x.by !== "fixed"); if (!l.length || new Set(l.map(x => x.currency)).size > 1) return null;
     return { currency: l[0].currency, items: l.map(x => ({ desc: "Work from " + fmtDate(p.covFrom, { year: true }) + " to " + fmtDate(p.covTo, { year: true }), qty: x.qty, rate: x.amount })) };
   }
+  // What the hours of a payday bill, when that isn't what its uploaded invoice says.
+  const hoursBill = (state, p, rate) => { const t = sheetOf(state, p, rate), l = t.hours && hoursItems(p, t); return l ? { currency: l.currency, total: M.r2(M.sum(l.items, x => M.r2(x.qty * x.rate))), php: t.php } : null; };
+  function hoursGap(state, inv, rate) {
+    const p = inv.kind === "uploaded" && inv.docType === "invoice" && inv.status !== "paid" && inv.payKey && payByKey(state, inv.payKey), b = p && !p.received && hoursBill(state, p, rate);
+    if (!b) return null;
+    const same = (inv.currency || "PHP") === b.currency, usd = inv.currency === "USD";
+    // Across currencies the dollar rate alone moves it a little, so allow 1.5%.
+    if (same ? Math.abs(inv.total - b.total) < 0.01 : b.php == null || Math.abs((usd ? inv.total * rate : inv.total) - b.php) <= b.php * 0.015) return null;
+    return b;
+  }
   const badDate = (state, d) => !d || d < "2000" ? "Pick the date you'll be paid." : state.trackFrom && d < state.trackFrom ? "Your records start on " + fmtDate(state.trackFrom, { year: true }) + ". Pick that date or later." : null;
 
   function PayDateModal({ pay, onClose }) {
@@ -59,5 +69,5 @@
         differs && h("label", { className: "lx-row lx-small" }, h("input", { type: "checkbox", checked: match, onChange: e => setMatch(e.target.checked) }), "Change invoice " + inv.number + " from " + cash(inv.total, inv.currency) + " to " + cash(total, fresh.currency) + " to match your hours"),
         h("div", { className: "lx-note" }, "This locks the hours, notes and dates" + (inv && inv.status === "draft" ? ", and marks invoice " + inv.number + " as sent" : "") + ". You can reopen it if something needs fixing. Ledger doesn't email the client for you.")));
   }
-  Object.assign(window, { payByKey, isLocked, sheetOf, sentPatch, REOPEN, hoursItems, PayDateModal, SendModal });
+  Object.assign(window, { payByKey, isLocked, sheetOf, sentPatch, REOPEN, hoursItems, hoursBill, hoursGap, PayDateModal, SendModal });
 })();

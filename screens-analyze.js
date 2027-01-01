@@ -512,6 +512,7 @@ function ForecastScreen() {
   // Compute future cash trajectory using actual obligations + expected income
   const fcToday = dateISO(new Date());
   const paydays = Money.openPays(state, fcToday, Money.addDays(fcToday, 60)), [allBills, setAllBills] = useState(false), lateBills = computed.upcoming.filter(u => u.late).reduce((s, u) => s + u.amount, 0);
+  const [allPay, setAllPay] = useState(false), income = [...paydays.map(p => ({ pay: true, id: p.key, source: p.source.name, amount: p.amount, expectedDate: p.payDate, late: p.payDate < fcToday })), ...state.expectedIncome.filter(e => e.status !== "received")].sort((a, b) => a.expectedDate.localeCompare(b.expectedDate));
   const incomeRules = state.recurring.filter(x => x.kind === "income" && x.frequency === "monthly");
   function projectScenario(usdRate) {
     const points = [];
@@ -757,16 +758,16 @@ function ForecastScreen() {
       ? [{ key: "safe", label: "At this rate", color: "var(--in)", fill: 0.10 }, { key: "best", label: "Dollar up 2.5%", color: "var(--up)", dotted: true }, { key: "risk", label: "Dollar down 2.5%", color: "var(--out)", dotted: true }]
       : [{ key: "safe", label: "Cash", color: "var(--in)", fill: 0.10 }]
   }))), /*#__PURE__*/React.createElement(Panel, {
-    title: "Other expected income \xB7 next 60 days",
-    action: /*#__PURE__*/React.createElement(Button, {
+    title: `Income coming \xB7 next 60 days \xB7 ${income.length}`,
+    action: React.createElement("div", { className: "lx-row" }, income.length > 10 && React.createElement(Button, { size: "sm", onClick: () => setAllPay(!allPay) }, allPay ? "Show fewer" : "Show all"), /*#__PURE__*/React.createElement(Button, {
       icon: ICONS.plus,
       variant: "primary",
       onClick: () => setShowAdd(true)
-    }, "Add expected income")
-  }, state.expectedIncome.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
+    }, "Add other income"))
+  }, income.length === 0 ? /*#__PURE__*/React.createElement(Empty, {
     icon: ICONS.income,
-    title: "No expected income",
-    body: "Your paydays from Earnings are already counted. Add anything else you expect; dollars convert at the rate above.",
+    title: "No income coming",
+    body: "Add your clients in Earnings and their paydays show up here. Add anything else you expect with the button.",
     action: /*#__PURE__*/React.createElement(Button, {
       variant: "primary",
       icon: ICONS.plus,
@@ -814,7 +815,7 @@ function ForecastScreen() {
       pad: "8px 14px",
       align: "right"
     })
-  }))), /*#__PURE__*/React.createElement("tbody", null, state.expectedIncome.sort((a, b) => a.expectedDate.localeCompare(b.expectedDate)).map(e => /*#__PURE__*/React.createElement("tr", {
+  }))), /*#__PURE__*/React.createElement("tbody", null, (allPay ? income : income.slice(0, 10)).map(e => e.pay ? React.createElement("tr", { key: e.id, style: { borderTop: "1px solid var(--border)" } }, React.createElement("td", { style: cellStyle({ pad: "10px 14px", mono: true, color: "var(--muted)" }) }, fmtDate(e.expectedDate), e.late && React.createElement("span", { style: { color: "var(--down)", fontWeight: 600 } }, " late")), React.createElement("td", { style: cellStyle({ pad: "10px 14px", weight: 600 }) }, e.source), React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true, weight: 600 }) }, fmtMoney(e.amount)), React.createElement("td", { style: cellStyle({ pad: "10px 14px", align: "right", mono: true, color: "var(--up)", weight: 600 }) }, fmtMoney(e.amount)), React.createElement("td", { style: cellStyle({ pad: "10px 14px", color: "var(--muted)" }), colSpan: 2 }, "From Earnings")) : /*#__PURE__*/React.createElement("tr", {
     key: e.id,
     style: {
       borderTop: "1px solid var(--border)"

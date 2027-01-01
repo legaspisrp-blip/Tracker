@@ -122,10 +122,13 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
         h(Preview, { inv: f, biz })));
   }
 
+  const cash = (n, c) => c === "USD" ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtMoney(n, { dec: 2 });
+  const CURRENCIES = [{ value: "PHP", label: "Pesos (₱)" }, { value: "USD", label: "Dollars ($)" }];
   function UploadModal({ pay, onClose }) {
     const { state, actions } = useStore(), toast = useToast(), fx = useFx();
     const [file, setFile] = useState(null), [over, setOver] = useState(false), [busy, setBusy] = useState(false);
-    const [f, setF] = useState({ docType: pay ? pay.docKind : "invoice", number: "", amount: pay ? pay.amount : "", sourceId: pay ? pay.source.id : "", dueDate: pay ? pay.payDate : todayISO(), sent: true });
+    const bill = pay && hoursBill(state, pay, fx.rate);
+    const [f, setF] = useState({ docType: pay ? pay.docKind : "invoice", number: "", amount: bill ? bill.total : pay ? pay.amount : "", currency: bill ? bill.currency : "PHP", sourceId: pay ? pay.source.id : "", dueDate: pay ? pay.payDate : todayISO(), sent: true });
     const set = (k, v) => setF(x => ({ ...x, [k]: v }));
     const take = x => { if (!x) return; const bad = Files.check(x); if (bad) toast(bad, "error"); else { setFile(x); if (!f.number) set("number", x.name.replace(/\.[^.]+$/, "").slice(0, 40)); } };
     const save = async () => {
@@ -133,8 +136,8 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
       setBusy(true);
       try {
         const id = uid("doc"), meta = await Files.save(id, file), src = state.incomeSources.find(s => s.id === f.sourceId);
-        actions.saveItem("invoices", { id, kind: "uploaded", docType: f.docType, status: f.sent ? "sent" : "draft", number: f.number, payKey: pay ? pay.key : null, sourceId: f.sourceId, clientName: src ? src.name : "", total: f.docType === "invoice" ? +f.amount || 0 : 0, issueDate: todayISO(), dueDate: f.dueDate, file: { name: meta.name, size: meta.size, type: meta.type, path: meta.path }, updatedAt: Date.now() });
-        if (pay) { const patch = f.sent && !isLocked(pay) ? sentPatch(state, pay, fx.rate, f.docType === "invoice" ? { total: +f.amount || 0 } : null) : {}; if (f.docType === "invoice" && f.dueDate && f.dueDate !== pay.payDate && !pay.received && !(state.trackFrom && f.dueDate < state.trackFrom)) patch.payDate = f.dueDate; if (Object.keys(patch).length) actions.logPay(pay.key, patch); }
+        actions.saveItem("invoices", { id, kind: "uploaded", docType: f.docType, status: f.sent ? "sent" : "draft", number: f.number, payKey: pay ? pay.key : null, sourceId: f.sourceId, clientName: src ? src.name : "", currency: f.currency, total: f.docType === "invoice" ? +f.amount || 0 : 0, issueDate: todayISO(), dueDate: f.dueDate, file: { name: meta.name, size: meta.size, type: meta.type, path: meta.path }, updatedAt: Date.now() });
+        if (pay) { const patch = f.sent && !isLocked(pay) ? sentPatch(state, pay, fx.rate, f.docType === "invoice" ? { total: +f.amount || 0, currency: f.currency } : null) : {}; if (f.docType === "invoice" && f.dueDate && f.dueDate !== pay.payDate && !pay.received && !(state.trackFrom && f.dueDate < state.trackFrom)) patch.payDate = f.dueDate; if (Object.keys(patch).length) actions.logPay(pay.key, patch); }
         meta.path ? toast("File uploaded.", "success") : toast((meta.error || "You're not signed in.") + " The file is kept on this device for now.", "warn");
         onClose();
       } catch (e) { toast("Couldn't save the file: " + e.message, "error"); setBusy(false); }
@@ -147,18 +150,45 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
           !pay && h(Field, { label: "Type" }, h(Select, { value: f.docType, onChange: v => set("docType", v), options: [{ value: "invoice", label: "Invoice" }, { value: "timesheet", label: "Timesheet" }] })),
           !pay && h(Field, { label: "Client" }, h(Select, { value: f.sourceId, onChange: v => set("sourceId", v), options: [{ value: "", label: "Not linked" }, ...state.incomeSources.filter(s => !s.archived).map(s => ({ value: s.id, label: s.name }))] })),
           h(Field, { label: "Number or name" }, h(Input, { value: f.number, onChange: v => set("number", v) })),
-          f.docType === "invoice" && h(Field, { label: "Amount (₱)" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: v => set("amount", v) })),
+          f.docType === "invoice" && h(Field, { label: "Amount on the invoice", hint: bill ? "Filled in from your hours" : null }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.amount, onChange: v => set("amount", v) })),
+          f.docType === "invoice" && h(Field, { label: "Currency" }, h(Select, { value: f.currency, onChange: v => set("currency", v), options: CURRENCIES })),
           f.docType === "invoice" && h(Field, { label: "Payment due" }, h(Input, { type: "date", value: f.dueDate, onChange: v => set("dueDate", v) }))),
         h("label", { className: "lx-row lx-small" }, h("input", { type: "checkbox", checked: f.sent, onChange: e => set("sent", e.target.checked) }), "I've already sent this to the client")));
   }
+  // An uploaded file's details can be corrected until it is paid.
+  function UploadedModal({ i, onClose }) {
+    const { state, actions } = useStore(), toast = useToast(), fx = useFx(), [ask, setAsk] = useState(false), edit = i.docType === "invoice" && i.status !== "paid";
+    const [f, setF] = useState({ number: i.number || "", total: i.total || "", currency: i.currency || "PHP", dueDate: i.dueDate || "" }), set = (k, v) => setF(x => ({ ...x, [k]: v }));
+    const gap = edit && hoursGap(state, { ...i, total: +f.total || 0, currency: f.currency }, fx.rate);
+    const save = () => {
+      if (!(+f.total > 0)) return toast("Enter the amount on the invoice.", "error");
+      if (!f.dueDate || i.payKey && state.trackFrom && f.dueDate < state.trackFrom) return toast(f.dueDate ? "Your records start on " + fmtDate(state.trackFrom, { year: true }) + ". Pick a due date from then on." : "Pick when it's due.", "error");
+      if (f.currency === "USD" && !fx.rate) return toast("The dollar rate hasn't loaded yet. Try again in a moment.", "error");
+      const p = i.payKey && payByKey(state, i.payKey), patch = {}, total = +f.total;
+      actions.saveItem("invoices", { id: i.id, number: f.number.trim(), total, currency: f.currency, dueDate: f.dueDate, updatedAt: Date.now() });
+      // Hours that were locked in keep deciding the pay expected; without them the invoice does.
+      if (p && !p.received) {
+        if (i.status === "sent" && !p.log.sheet && (total !== i.total || f.currency !== (i.currency || "PHP"))) patch.amount = M.r2(f.currency === "USD" ? total * fx.rate : total);
+        if (f.dueDate !== p.payDate) patch.payDate = f.dueDate;
+        if (Object.keys(patch).length) actions.logPay(p.key, patch);
+      }
+      toast("Invoice details saved.", "success"); onClose();
+    };
+    return h(Modal, { open: true, onClose, width: 500, title: i.number || i.file.name, footer: h(F, null, h(Button, { danger: true, onClick: () => setAsk(true), style: { marginRight: "auto" } }, "Delete"), h(Button, { variant: edit ? undefined : "primary", onClick: () => Files.open(i).catch(e => toast(e.message, "error")) }, "Open file"), edit && h(Button, { variant: "primary", onClick: save }, "Save")) },
+      h("div", { style: { fontSize: 13, lineHeight: 1.8, display: "flex", flexDirection: "column", gap: 12 } },
+        h("div", null, h("div", null, i.file.name), h("div", { className: "lx-muted" }, [i.clientName, !edit && i.total ? cash(i.total, i.currency) : null, "added " + fmtDate(i.issueDate)].filter(Boolean).join(" · "))),
+        edit && h("div", { className: "lx-form" },
+          h(Field, { label: "Number or name" }, h(Input, { value: f.number, onChange: v => set("number", v) })),
+          h(Field, { label: "Payment due" }, h(Input, { type: "date", value: f.dueDate, onChange: v => set("dueDate", v) })),
+          h(Field, { label: "Amount on the invoice" }, h(Input, { type: "number", mono: true, min: "0", step: "0.01", value: f.total, onChange: v => set("total", v) })),
+          h(Field, { label: "Currency" }, h(Select, { value: f.currency, onChange: v => set("currency", v), options: CURRENCIES }))),
+        gap && h("div", { className: "lx-note lx-row lx-wrap", style: { justifyContent: "space-between" } }, h("span", null, "Your hours come to " + cash(gap.total, gap.currency) + (gap.currency === "USD" && gap.php != null ? ", about " + fmtMoney(gap.php) : "") + "."), h(Button, { size: "sm", onClick: () => setF(x => ({ ...x, total: gap.total, currency: gap.currency })) }, "Use " + cash(gap.total, gap.currency))),
+        !i.file.path && h("div", { className: "lx-note" }, "Only on the device it was added from. It uploads by itself once storage is reachable.")),
+      h(ConfirmDialog, { open: ask, onClose: () => setAsk(false), danger: true, title: "Delete this file?", body: i.file.name + " is removed for good.", confirmLabel: "Delete file", onConfirm: () => Files.remove(i).then(() => { actions.deleteItem("invoices", i.id); toast("File deleted.", "success"); onClose(); }, e => toast("Couldn't delete the file: " + e.message, "error")) }));
+  }
   function DocumentModal({ invoice, pay, create, onClose }) {
-    const { state, actions } = useStore(), toast = useToast(), [ask, setAsk] = useState(false);
-    if (invoice && invoice.kind === "uploaded") {
-      const i = state.invoices.find(x => x.id === invoice.id) || invoice;
-      return h(Modal, { open: true, onClose, width: 440, title: i.number || i.file.name, footer: h(F, null, h(Button, { danger: true, onClick: () => setAsk(true), style: { marginRight: "auto" } }, "Delete"), h(Button, { variant: "primary", onClick: () => Files.open(i).catch(e => toast(e.message, "error")) }, "Open file")) },
-        h("div", { style: { fontSize: 13, lineHeight: 1.8 } }, h("div", null, i.file.name), h("div", { className: "lx-muted" }, [i.clientName, i.total ? fmtMoney(i.total, { dec: 2 }) : null, "added " + fmtDate(i.issueDate)].filter(Boolean).join(" · ")), !i.file.path && h("div", { className: "lx-note", style: { marginTop: 10 } }, "Only on the device it was added from. It uploads by itself once storage is reachable.")),
-        h(ConfirmDialog, { open: ask, onClose: () => setAsk(false), danger: true, title: "Delete this file?", body: i.file.name + " is removed for good.", confirmLabel: "Delete file", onConfirm: () => Files.remove(i).then(() => { actions.deleteItem("invoices", i.id); toast("File deleted.", "success"); onClose(); }, e => toast("Couldn't delete the file: " + e.message, "error")) }));
-    }
+    const { state } = useStore();
+    if (invoice && invoice.kind === "uploaded") return h(UploadedModal, { i: state.invoices.find(x => x.id === invoice.id) || invoice, onClose });
     return invoice || create ? h(InvoiceEditor, { invoice, pay, onClose }) : h(UploadModal, { pay, onClose });
   }
 
@@ -184,7 +214,7 @@ table{width:100%;border-collapse:collapse}th{font-size:11.5px;color:#777;text-al
         waiting.map(p => h("div", { key: p.key, className: "lx-line" }, h(DateBox, { date: p.sendDate }), h("span", { className: "lx-dot", style: { background: p.source.color } }), h("div", { className: "lx-grow" }, h("strong", null, p.source.name + " " + p.docKind), h("div", { className: "lx-small lx-muted" }, fmtDate(p.covFrom) + " – " + fmtDate(p.covTo) + " · " + fmtMoney(p.amount), p.sendDate < today && h("span", { style: { color: "var(--down)", fontWeight: 600 } }, " · late"))), p.docKind === "invoice" && h(Button, { size: "sm", onClick: () => setDoc({ pay: p, create: true }) }, "Create"), h(Button, { size: "sm", icon: ICONS.upload, onClick: () => setDoc({ pay: p }) }, "Upload")))),
       h("section", { className: "lx-card" }, h("div", { className: "lx-row lx-wrap lx-pad", style: { borderBottom: "1px solid var(--border)" } }, [["all", "All"], ["draft", "Drafts"], ["sent", "Sent"], ["late", "Overdue"], ["paid", "Paid"]].map(x => h("button", { key: x[0], type: "button", className: "lx-chip", "aria-pressed": tab === x[0], onClick: () => setTab(x[0]) }, x[1]))),
         list.length ? h("div", { className: "lx-scroll" }, h("table", { className: "lx-table" }, h("thead", null, h("tr", null, ["Number", "Client", "Issued", "Due"].map(x => h("th", { key: x }, x)), h("th", { className: "r" }, "Amount"), h("th", null, "Status"), h("th", null))),
-          h("tbody", null, list.map(i => h("tr", { key: i.id }, h("td", null, h("button", { type: "button", className: "lx-linkbtn", style: { fontWeight: 600 }, onClick: () => setDoc({ invoice: i }) }, i.number || i.file && i.file.name || "Untitled"), h("div", { className: "lx-small lx-muted" }, i.docType === "timesheet" ? "Timesheet file" : i.kind === "uploaded" ? "Uploaded file" : "Made here")), h("td", null, i.clientName || "—"), h("td", { className: "lx-num" }, fmtDate(i.issueDate)), h("td", { className: "lx-num" }, i.docType === "timesheet" ? "—" : fmtDate(i.dueDate)), h("td", { className: "r lx-num" }, i.total ? i.currency === "USD" ? "$" + i.total.toLocaleString("en-US") : fmtMoney(i.total, { dec: 2 }) : "—"),
+          h("tbody", null, list.map(i => h("tr", { key: i.id }, h("td", null, h("button", { type: "button", className: "lx-linkbtn", style: { fontWeight: 600 }, onClick: () => setDoc({ invoice: i }) }, i.number || i.file && i.file.name || "Untitled"), h("div", { className: "lx-small lx-muted" }, i.docType === "timesheet" ? "Timesheet file" : i.kind === "uploaded" ? "Uploaded file" : "Made here")), h("td", null, i.clientName || "—"), h("td", { className: "lx-num" }, fmtDate(i.issueDate)), h("td", { className: "lx-num" }, i.docType === "timesheet" ? "—" : fmtDate(i.dueDate)), h("td", { className: "r lx-num" }, i.total ? cash(i.total, i.currency) : "—", (g => g && h("div", { className: "lx-small", style: { color: "var(--warn, var(--down))" } }, "Your hours: " + cash(g.total, g.currency)))(hoursGap(state, i, fx.rate))),
             h("td", null, late(i) ? h(Chip, { tone: "down" }, "Overdue") : h(Chip, { tone: STATUS[i.status][0] }, STATUS[i.status][1])),
             h("td", { className: "r" }, h("div", { className: "lx-row", style: { gap: 6, justifyContent: "flex-end" } }, !(i.docType === "timesheet" && i.status !== "draft") && h(Button, { size: "sm", onClick: () => next(i) }, i.status === "draft" ? "Mark sent" : i.status === "sent" ? "Mark paid" : "Mark unpaid"), i.kind === "created" && h(IconBtn, { icon: ICONS.trash, title: "Delete invoice", onClick: () => setDel(i) }))))))))
           : h(Empty, { icon: ICONS.report, title: tab === "all" ? "No invoices yet" : "Nothing here", body: tab === "all" ? "Upload one you already have, or create one from a payday." : null, padding: 40 })),
